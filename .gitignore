@@ -25,3 +25,7 @@ keystore/
 !docs/icon-on-device.png
 !docs/settings.png
 ui*.xml
+
+# CI 日志临时文件
+ci-logs/
+ci*.zip

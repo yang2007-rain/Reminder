@@ -12,16 +12,19 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/** CI 若拿不到 API 37 平台包，可用 -Psdk=36 回退到 36 构建 */
+val sdkLevel = providers.gradleProperty("sdk").orNull?.toIntOrNull() ?: 37
+
 android {
     namespace = "com.yang.reminder"
     compileSdk {
-        version = release(37)
+        version = release(sdkLevel)
     }
 
     defaultConfig {
         applicationId = "com.yang.reminder"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = sdkLevel
         versionCode = 3
         versionName = "0.3.0"
 
