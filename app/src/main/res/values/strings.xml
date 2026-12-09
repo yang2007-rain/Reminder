@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Reminder</string>
     <string name="listener_label">Reminder 通知读取</string>
+    <string name="widget_label">Reminder 今日待办</string>
 </resources>

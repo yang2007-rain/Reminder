@@ -211,6 +211,7 @@ fun RecordSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = { SheetHandle() }
     ) {
         Column(
@@ -256,6 +257,14 @@ fun RecordSheet(
                 NotifCategory.entries.forEach { c ->
                     SelectChip(c.label, category == c.name) { category = c.name }
                 }
+            }
+            if (category != record.category) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "保存后会记住：${record.appName} 以后默认归到「${NotifCategory.valueOf(category).label}」，可在设置里清空",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Spacer(Modifier.height(16.dp))
@@ -312,6 +321,7 @@ fun TaskSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = { SheetHandle() }
     ) {
         Column(

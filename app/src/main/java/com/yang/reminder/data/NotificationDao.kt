@@ -20,6 +20,19 @@ interface NotificationDao {
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 300")
     fun observeRecent(): Flow<List<NotificationRecord>>
 
+    /** 搜索：标题、正文、大文本任一命中即可，空串返回全部 */
+    @Query(
+        """SELECT * FROM notifications
+           WHERE title LIKE '%' || :q || '%'
+              OR text LIKE '%' || :q || '%'
+              OR IFNULL(bigText, '') LIKE '%' || :q || '%'
+           ORDER BY postedAt DESC LIMIT 300"""
+    )
+    fun observeSearch(q: String): Flow<List<NotificationRecord>>
+
+    @Query("SELECT * FROM notifications ORDER BY postedAt DESC")
+    suspend fun all(): List<NotificationRecord>
+
     @Query("SELECT COUNT(*) FROM notifications")
     fun observeCount(): Flow<Int>
 
@@ -31,8 +44,33 @@ interface NotificationDao {
     )
     suspend fun findSimilar(pkg: String, title: String, text: String, since: Long): NotificationRecord?
 
+    /** 同会话最新一条：聊天类来源「只折叠不逐条」时用它做合并目标，不受时间窗限制 */
+    @Query(
+        """SELECT * FROM notifications
+           WHERE packageName = :pkg AND title = :title
+           ORDER BY postedAt DESC LIMIT 1"""
+    )
+    suspend fun findLatestBySession(pkg: String, title: String): NotificationRecord?
+
     @Query("UPDATE notifications SET postedAt = :postedAt, capturedAt = :capturedAt, importance = :importance, hitCount = hitCount + 1 WHERE id = :id")
     suspend fun bump(id: Long, postedAt: Long, capturedAt: Long, importance: Int)
+
+    /** 会话折叠：正文会变，所以整条覆盖并累加计数 */
+    @Query(
+        """UPDATE notifications
+           SET postedAt = :postedAt, capturedAt = :capturedAt, importance = :importance,
+               text = :text, bigText = :bigText, sbnKey = :sbnKey, hitCount = hitCount + 1
+           WHERE id = :id"""
+    )
+    suspend fun mergeInto(
+        id: Long,
+        postedAt: Long,
+        capturedAt: Long,
+        importance: Int,
+        text: String,
+        bigText: String?,
+        sbnKey: String?
+    )
 
     @Query("SELECT * FROM notifications WHERE category = :category")
     suspend fun byCategory(category: String): List<NotificationRecord>
@@ -51,4 +89,8 @@ interface NotificationDao {
 
     @Query("DELETE FROM notifications WHERE capturedAt < :before")
     suspend fun pruneBefore(before: Long): Int
+
+    /** 按分类差异化清理：营销 3 天、验证码 1 天、其余 30 天 */
+    @Query("DELETE FROM notifications WHERE category = :category AND capturedAt < :before")
+    suspend fun pruneCategoryBefore(category: String, before: Long): Int
 }

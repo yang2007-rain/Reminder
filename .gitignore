@@ -23,3 +23,5 @@ keystore/
 /docs/*
 !docs/icon-512.png
 !docs/icon-on-device.png
+!docs/settings.png
+ui*.xml

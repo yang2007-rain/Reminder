@@ -20,8 +20,15 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE status = 0 ORDER BY dueAt ASC")
     fun observeOpen(): Flow<List<TaskEntity>>
 
+    /** 最近完成的待办，用于「撤销」入口 */
+    @Query("SELECT * FROM tasks WHERE status = 1 AND IFNULL(doneAt, 0) >= :since ORDER BY doneAt DESC LIMIT 20")
+    fun observeDone(since: Long): Flow<List<TaskEntity>>
+
     @Query("SELECT * FROM tasks WHERE status = 0 AND dueAt >= :fromMillis")
     suspend fun openFrom(fromMillis: Long): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks ORDER BY dueAt ASC")
+    suspend fun all(): List<TaskEntity>
 
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): TaskEntity?
@@ -31,6 +38,14 @@ interface TaskDao {
 
     @Query("UPDATE tasks SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: Int)
+
+    /** 勾选完成：记录完成时刻 */
+    @Query("UPDATE tasks SET status = 1, doneAt = :at WHERE id = :id")
+    suspend fun complete(id: Long, at: Long)
+
+    /** 撤销完成：回到待办，doneAt 清空，之后需要重新排提醒 */
+    @Query("UPDATE tasks SET status = 0, doneAt = NULL WHERE id = :id")
+    suspend fun reopen(id: Long)
 
     @Query("UPDATE tasks SET remindedAt = :at, leadMinutes = :lead WHERE id = :id")
     suspend fun markReminded(id: Long, at: Long, lead: Int)

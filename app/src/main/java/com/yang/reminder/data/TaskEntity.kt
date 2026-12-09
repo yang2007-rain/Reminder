@@ -17,5 +17,9 @@ data class TaskEntity(
     /** 0 = 待办，1 = 已完成，2 = 已忽略 */
     val status: Int = 0,
     val remindedAt: Long? = null,
-    val deadlineText: String? = null
+    val deadlineText: String? = null,
+    /** 勾选完成的时刻，用于「最近完成」列表排序和撤销 */
+    val doneAt: Long? = null,
+    /** 提醒所依据的分类，用于按类调整提前量 */
+    val category: String? = null
 )

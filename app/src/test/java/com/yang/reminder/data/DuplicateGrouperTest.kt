@@ -1,7 +1,6 @@
 package com.yang.reminder.data
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,9 +30,7 @@ class DuplicateGrouperTest {
 
     @Test
     fun `同内容的三条折叠成一条，展示最新`() {
-        val groups = DuplicateGrouper.group(
-            listOf(record(1), record(2), record(3))
-        )
+        val groups = DuplicateGrouper.group(listOf(record(1), record(2), record(3)))
         assertEquals(1, groups.size)
         assertEquals(3L, groups.first().latest.id)
         assertTrue(groups.first().isCollapsed)
@@ -54,23 +51,48 @@ class DuplicateGrouperTest {
     }
 
     @Test
-    fun `不同包名或不同正文不折叠`() {
+    fun `同一会话正文不同也折叠成一行`() {
         val groups = DuplicateGrouper.group(
             listOf(
-                record(1),
-                record(2, packageName = "com.example.other"),
-                record(3, text = "另一段正文")
+                record(1, title = "张三", text = "在吗"),
+                record(2, title = "张三", text = "明天几点"),
+                record(3, title = "张三", text = "记得带作业")
+            )
+        )
+        assertEquals(1, groups.size)
+        assertEquals("记得带作业", groups.first().latest.displayText)
+        assertEquals(3, groups.first().totalCount)
+    }
+
+    @Test
+    fun `不同包名或不同标题不折叠`() {
+        val groups = DuplicateGrouper.group(
+            listOf(
+                record(1, title = "张三"),
+                record(2, title = "张三", packageName = "com.example.other"),
+                record(3, title = "李四")
             )
         )
         assertEquals(3, groups.size)
     }
 
     @Test
+    fun `标题为空时退化成正文分桶`() {
+        val groups = DuplicateGrouper.group(
+            listOf(
+                record(1, title = "", text = "一条无标题通知"),
+                record(2, title = "", text = "另一条无标题通知")
+            )
+        )
+        assertEquals(2, groups.size)
+    }
+
+    @Test
     fun `首尾空白与大小写不影响折叠`() {
         val groups = DuplicateGrouper.group(
             listOf(
-                record(1, title = " Promo ", text = "Big Sale"),
-                record(2, title = "promo", text = "big sale")
+                record(1, title = " Promo "),
+                record(2, title = "promo")
             )
         )
         assertEquals(1, groups.size)
@@ -90,9 +112,13 @@ class DuplicateGrouperTest {
 
     @Test
     fun `一键清理的 id 总数等于行数减去组数`() {
-        val records = listOf(record(1), record(2), record(3), record(4, packageName = "com.other"))
+        val records = listOf(
+            record(1, title = "张三"),
+            record(2, title = "张三"),
+            record(3, title = "张三"),
+            record(4, title = "李四")
+        )
         val groups = DuplicateGrouper.group(records)
         assertEquals(records.size - groups.size, DuplicateGrouper.redundantIds(groups).size)
-        assertFalse(groups.any { it.redundantIds.isEmpty() && it.isCollapsed })
     }
 }
