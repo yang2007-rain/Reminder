@@ -4,6 +4,14 @@
 
 > 只做「看」和「记」，不会替用户点通知、不会自动回复。
 
+## 下载安装
+
+- 直接下载已编译的安装包：[Reminder-0.2.0.apk](https://github.com/yang2007-rain/Reminder/releases/download/v0.2.0/Reminder-0.2.0.apk)（7.8 MB，已用固定密钥签名）
+- 全部版本：[Releases](https://github.com/yang2007-rain/Reminder/releases)
+- 自己编译：`git clone https://github.com/yang2007-rain/Reminder.git`
+
+安装时系统会提示「未知来源应用」，允许后即可安装。首次打开需要在系统设置里授予「通知使用权」，否则收集不到任何通知。
+
 ## 功能
 
 - **通知采集**：基于 `NotificationListenerService`，实时把通知归一化入库（包名、标题、正文、重要度、时间、可清除的 key）。
