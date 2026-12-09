@@ -1,5 +1,6 @@
 package com.yang.reminder.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yang.reminder.classify.NotifCategory
@@ -41,27 +45,52 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 收件箱：今日焦点 → 分类胶囊 → 按重要度排序的通知行 */
+/** 收件箱：今日焦点 → 分类胶囊 → 按重要度排序的通知行；管理模式下行首多一个勾选框 */
 @Composable
 fun InboxTab(
     records: List<NotificationRecord>,
+    inboxCount: Int,
+    archivedCount: Int,
+    archiveView: Boolean,
     filter: String?,
     onFilter: (String?) -> Unit,
+    onArchiveView: (Boolean) -> Unit,
     nextTask: TaskEntity?,
     now: Long,
     listenerEnabled: Boolean,
     searching: Boolean,
+    managing: Boolean,
+    selectedIds: Set<Long>,
     onRecordClick: (NotificationRecord, List<Long>) -> Unit,
+    onToggleSelect: (NotificationRecord) -> Unit,
     onTaskClick: (TaskEntity) -> Unit
 ) {
     if (records.isEmpty()) {
-        EmptyState(
-            when {
-                searching -> "没有匹配的通知。换个词试试。"
-                listenerEnabled -> "已就绪，等一条通知进来"
-                else -> "授权之后，这里会出现捕获到的通知"
+        // 列表为空时也保留胶囊行，否则在空的归档视图里没有出口
+        Column(modifier = Modifier.fillMaxSize()) {
+            ChipRow(
+                categories = emptyList(),
+                counts = emptyMap(),
+                total = 0,
+                inboxCount = inboxCount,
+                archivedCount = archivedCount,
+                filter = filter,
+                archiveView = archiveView,
+                enabled = !managing,
+                onFilter = onFilter,
+                onArchiveView = onArchiveView
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                EmptyState(
+                    when {
+                        archiveView -> "归档里还没有内容。收件箱里把处理完的通知归档，就会收在这里。"
+                        searching -> "没有匹配的通知。换个词试试。"
+                        listenerEnabled -> "已就绪，等一条通知进来"
+                        else -> "授权之后，这里会出现捕获到的通知"
+                    }
+                )
             }
-        )
+        }
         return
     }
 
@@ -70,14 +99,14 @@ fun InboxTab(
     val categories = remember(groups) {
         NotifCategory.entries.filter { counts[it.name] != null }
     }
-    val sections = remember(groups, filter) {
-        val base = if (filter == null) groups else groups.filter { it.latest.category == filter }
-        if (filter == null) {
-            NotifCategory.entries
-                .map { c -> c to base.filter { it.latest.category == c.name } }
+    val sections = remember(groups, filter, archiveView) {
+        when {
+            archiveView -> if (filter == null) listOf(null to groups)
+            else listOf(NotifCategory.valueOf(filter) to groups.filter { it.latest.category == filter })
+            filter == null -> NotifCategory.entries
+                .map { c -> c to groups.filter { it.latest.category == c.name } }
                 .filter { it.second.isNotEmpty() }
-        } else {
-            listOf(NotifCategory.valueOf(filter) to base)
+            else -> listOf(NotifCategory.valueOf(filter) to groups)
         }
     }
 
@@ -87,7 +116,7 @@ fun InboxTab(
             .navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
-        if (nextTask != null && filter == null) {
+        if (nextTask != null && filter == null && !archiveView && !managing) {
             item(key = "focus") {
                 FocusBlock(nextTask, now, modifier = Modifier.animateItem()) {
                     onTaskClick(nextTask)
@@ -95,17 +124,33 @@ fun InboxTab(
             }
         }
         item(key = "chips") {
-            ChipRow(categories, counts, groups.size, filter, onFilter)
+            ChipRow(
+                categories = categories,
+                counts = counts,
+                total = groups.size,
+                inboxCount = inboxCount,
+                archivedCount = archivedCount,
+                filter = filter,
+                archiveView = archiveView,
+                enabled = !managing,
+                onFilter = onFilter,
+                onArchiveView = onArchiveView
+            )
         }
         sections.forEach { (category, list) ->
-            if (filter == null) {
+            if (category != null) {
                 item(key = "h_${category.name}") { SectionLabel(category.label, list.size) }
             }
             items(items = list, key = { it.latest.id }) { group ->
                 NotificationRow(
                     record = group.latest,
                     count = group.totalCount,
-                    onClick = { onRecordClick(group.latest, group.redundantIds) },
+                    selecting = managing,
+                    selected = group.latest.id in selectedIds,
+                    onClick = {
+                        if (managing) onToggleSelect(group.latest)
+                        else onRecordClick(group.latest, group.redundantIds)
+                    },
                     modifier = Modifier.animateItem()
                 )
             }
@@ -190,8 +235,13 @@ private fun ChipRow(
     categories: List<NotifCategory>,
     counts: Map<String, Int>,
     total: Int,
+    inboxCount: Int,
+    archivedCount: Int,
     filter: String?,
-    onFilter: (String?) -> Unit
+    archiveView: Boolean,
+    enabled: Boolean,
+    onFilter: (String?) -> Unit,
+    onArchiveView: (Boolean) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -200,9 +250,18 @@ private fun ChipRow(
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Chip("全部", total, filter == null) { onFilter(null) }
+        Chip(
+            label = if (archiveView) "收件箱" else "全部",
+            count = if (archiveView) inboxCount else total,
+            isSelected = filter == null && !archiveView,
+            enabled = enabled
+        ) { onFilter(null) }
+        // 归档紧跟在「全部」后面，否则会滚到分类胶囊之外，用户找不到
+        if (archivedCount > 0 || archiveView) {
+            Chip("归档", archivedCount, archiveView, enabled) { onArchiveView(true) }
+        }
         categories.forEach { category ->
-            Chip(category.label, counts[category.name] ?: 0, filter == category.name) {
+            Chip(category.label, counts[category.name] ?: 0, filter == category.name && !archiveView, enabled) {
                 onFilter(category.name)
             }
         }
@@ -210,31 +269,38 @@ private fun ChipRow(
 }
 
 @Composable
-private fun Chip(label: String, count: Int, isSelected: Boolean, onClick: () -> Unit) {
+private fun Chip(
+    label: String,
+    count: Int,
+    isSelected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
     val shape = RoundedCornerShape(50)
+    val alpha = if (enabled) 1f else 0.4f
     Row(
         modifier = Modifier
             .clip(shape)
             .then(
-                if (isSelected) Modifier.background(MaterialTheme.colorScheme.onBackground)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                if (isSelected) Modifier.background(MaterialTheme.colorScheme.onBackground.copy(alpha = alpha))
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha), shape)
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (isSelected) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            color = (if (isSelected) MaterialTheme.colorScheme.surface
+            else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.onSurfaceVariant
+            color = (if (isSelected) MaterialTheme.colorScheme.surface
+            else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha)
         )
     }
 }
@@ -265,6 +331,8 @@ private fun SectionLabel(label: String, count: Int) {
 private fun NotificationRow(
     record: NotificationRecord,
     count: Int,
+    selecting: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -276,13 +344,25 @@ private fun NotificationRow(
         1 -> MaterialTheme.colorScheme.onBackground
         else -> MaterialTheme.colorScheme.outline
     }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) MaterialTheme.colorScheme.onBackground.copy(alpha = 0.05f)
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top
         ) {
+            if (selecting) {
+                SelectionMark(selected)
+                Spacer(Modifier.width(12.dp))
+            }
             AppIcon(pkg = record.packageName, fallback = record.appName, size = 34.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -344,5 +424,41 @@ private fun NotificationRow(
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant
         )
+    }
+}
+
+/** 多选勾选框：未选是发丝方框，选中是实心墨块加一道白勾 */
+@Composable
+private fun SelectionMark(selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .then(
+                if (selected) Modifier.background(MaterialTheme.colorScheme.onBackground)
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Canvas(modifier = Modifier.size(12.dp)) {
+                val w = size.width
+                val h = size.height
+                drawLine(
+                    color = Color.White,
+                    start = Offset(w * 0.12f, h * 0.52f),
+                    end = Offset(w * 0.42f, h * 0.82f),
+                    strokeWidth = 2.2f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White,
+                    start = Offset(w * 0.42f, h * 0.82f),
+                    end = Offset(w * 0.88f, h * 0.2f),
+                    strokeWidth = 2.2f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
     }
 }

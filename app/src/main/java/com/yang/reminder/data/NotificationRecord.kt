@@ -24,8 +24,14 @@ data class NotificationRecord(
     val postedAt: Long,
     val capturedAt: Long,
     val importance: Int,
-    val hitCount: Int = 1
+    val hitCount: Int = 1,
+    /** 移入归档的时刻；null 表示还在收件箱 */
+    val archivedAt: Long? = null,
+    /** 软删除时刻：先隐藏、可撤销，超时后真删；null 表示未删除 */
+    val deletedAt: Long? = null
 ) {
+    val isArchived: Boolean get() = archivedAt != null
+
     /** 列表展示用的正文：优先大文本 */
     val displayText: String get() = bigText?.takeIf { it.isNotBlank() } ?: text
 }

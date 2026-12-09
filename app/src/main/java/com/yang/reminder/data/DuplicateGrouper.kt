@@ -52,4 +52,15 @@ object DuplicateGrouper {
     /** 一键清理要删掉的全部 id（每组除最新一条） */
     fun redundantIds(groups: List<NotificationGroup>): List<Long> =
         groups.flatMap { it.redundantIds }
+
+    /**
+     * 多选时把折叠组整体展开：选中一条就等于选中它所在的整组，
+     * 否则删掉组的首条后会留下同会话的残片。
+     */
+    fun expandSelection(
+        groups: List<NotificationGroup>,
+        selectedLatestIds: Set<Long>
+    ): List<Long> = groups
+        .filter { it.latest.id in selectedLatestIds }
+        .flatMap { listOf(it.latest.id) + it.redundantIds }
 }

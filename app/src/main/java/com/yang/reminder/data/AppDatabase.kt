@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CategoryRule::class,
         SourceConfig::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,6 +56,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5：通知加归档时刻与软删除时刻（保留原数据） */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notifications` ADD COLUMN `archivedAt` INTEGER")
+                db.execSQL("ALTER TABLE `notifications` ADD COLUMN `deletedAt` INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -63,7 +71,7 @@ abstract class AppDatabase : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room
                     .databaseBuilder(context.applicationContext, AppDatabase::class.java, "reminder.db")
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(true)
                     .build()
                     .also { instance = it }

@@ -18,7 +18,7 @@ object Export {
         val sb = StringBuilder(64 * 1024)
         sb.append("{\n")
         sb.append("  \"app\": \"Reminder\",\n")
-        sb.append("  \"version\": \"0.3.0\",\n")
+        sb.append("  \"version\": \"0.3.1\",\n")
         sb.append("  \"exportedAt\": ").append(exportAt).append(",\n")
         sb.append("  \"exportedAtText\": ").append(quote(text(exportAt))).append(",\n")
 
@@ -35,7 +35,8 @@ object Export {
             sb.append("\"importance\": ").append(r.importance).append(", ")
             sb.append("\"postedAt\": ").append(r.postedAt).append(", ")
             sb.append("\"postedAtText\": ").append(quote(text(r.postedAt))).append(", ")
-            sb.append("\"hitCount\": ").append(r.hitCount)
+            sb.append("\"hitCount\": ").append(r.hitCount).append(", ")
+            sb.append("\"archived\": ").append(r.isArchived)
             sb.append('}')
         }
         if (records.isNotEmpty()) sb.append("\n  ")

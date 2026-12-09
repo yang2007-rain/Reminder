@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +41,8 @@ fun Header(
     promoCount: Int,
     duplicateCount: Int,
     onClear: () -> Unit,
-    onClearDuplicates: () -> Unit
+    onClearDuplicates: () -> Unit,
+    managing: Boolean = false
 ) {
     val animatedNotifications by animateIntAsState(notificationCount, label = "notifications")
     val animatedTasks by animateIntAsState(taskCount, label = "tasks")
@@ -60,14 +62,15 @@ fun Header(
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            if (duplicateCount > 0) {
+            // 管理模式里这些一次性的清理动作让位给「全选 / 取消」
+            if (!managing && duplicateCount > 0) {
                 ActionLink(
                     text = "清理重复 $duplicateCount",
                     emphasized = true,
                     onClick = onClearDuplicates
                 )
             }
-            if (promoCount > 0) {
+            if (!managing && promoCount > 0) {
                 Spacer(Modifier.height(6.dp))
                 ActionLink(
                     text = "清除 $promoCount 条推送",
@@ -106,7 +109,13 @@ fun TabBar(
     taskCount: Int,
     onSelect: (Int) -> Unit,
     onSources: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    managing: Boolean = false,
+    selectedCount: Int = 0,
+    allSelected: Boolean = false,
+    onManage: () -> Unit = {},
+    onCancelManage: () -> Unit = {},
+    onToggleAll: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -114,27 +123,80 @@ fun TabBar(
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        TabItem("收件箱", notificationCount, selected == 0) { onSelect(0) }
+        TabItem("收件箱", notificationCount, selected == 0) {
+            if (!managing) onSelect(0)
+        }
         Spacer(Modifier.width(24.dp))
-        TabItem("待办", taskCount, selected == 1) { onSelect(1) }
+        TabItem("待办", taskCount, selected == 1) {
+            if (!managing) onSelect(1)
+        }
         Spacer(Modifier.weight(1f))
+        if (managing) {
+            Text(
+                if (selectedCount > 0) "已选 $selectedCount" else "选择要处理的项",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp, bottom = 6.dp)
+            )
+            TabAction(if (allSelected) "取消全选" else "全选", onToggleAll)
+            Spacer(Modifier.width(4.dp))
+            TabAction("完成", onCancelManage)
+        } else {
+            TabAction("管理", onManage)
+            Spacer(Modifier.width(8.dp))
+            TabAction("来源", onSources)
+            Spacer(Modifier.width(8.dp))
+            TabAction("设置", onSettings)
+        }
+    }
+}
+
+/** 标签栏右侧的文字动作：固定 28dp 高度，避免命中区侵入搜索行 */
+@Composable
+private fun TabAction(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            "来源",
+            label,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-                .clickable(onClick = onSources)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** 底部撤销条：软删除后的 5 秒内可反悔 */
+@Composable
+fun UndoBar(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.onBackground)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(12.dp))
-        Text(
-            "设置",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Box(
             modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-                .clickable(onClick = onSettings)
-        )
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onAction)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.surface)
+        }
     }
 }
 
@@ -173,7 +235,7 @@ private fun TabItem(label: String, count: Int, isSelected: Boolean, onClick: () 
 
 /** 搜索框：极简做法，只有一条底线和一个收尾的清除按钮 */
 @Composable
-fun SearchRow(query: String, onQueryChange: (String) -> Unit) {
+fun SearchRow(query: String, onQueryChange: (String) -> Unit, enabled: Boolean = true) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -183,17 +245,18 @@ fun SearchRow(query: String, onQueryChange: (String) -> Unit) {
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
-                    "搜索标题或正文",
+                    if (enabled) "搜索标题或正文" else "管理模式中不能搜索",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                enabled = enabled,
                 textStyle = MaterialTheme.typography.bodySmall.copy(
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f)
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.fillMaxWidth()
@@ -218,6 +281,47 @@ fun SearchRow(query: String, onQueryChange: (String) -> Unit) {
         )
     }
     Hairline(modifier = Modifier.padding(horizontal = 20.dp))
+}
+
+/** 管理模式的底部动作条：归档 / 删除，都按选中条数生效 */
+@Composable
+fun ManageBar(
+    selectedCount: Int,
+    archiveLabel: String,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val enabled = selectedCount > 0
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Hairline()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                archiveLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.35f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = enabled, onClick = onArchive)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "删除 $selectedCount",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.35f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = enabled, onClick = onDelete)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+        }
+    }
 }
 
 /* ---------------------------- 提示条 / 空状态 ---------------------------- */

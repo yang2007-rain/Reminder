@@ -14,9 +14,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +50,7 @@ import com.yang.reminder.reminder.ReminderScheduler
 import com.yang.reminder.service.NotificationCaptureService
 import com.yang.reminder.ui.Header
 import com.yang.reminder.ui.InboxTab
+import com.yang.reminder.ui.ManageBar
 import com.yang.reminder.ui.QuietBanner
 import com.yang.reminder.ui.RecordSheet
 import com.yang.reminder.ui.SearchRow
@@ -57,6 +60,7 @@ import com.yang.reminder.ui.SourcesSheet
 import com.yang.reminder.ui.TabBar
 import com.yang.reminder.ui.TaskSheet
 import com.yang.reminder.ui.TaskTab
+import com.yang.reminder.ui.UndoBar
 import com.yang.reminder.ui.theme.ReminderTheme
 import com.yang.reminder.widget.TaskWidgetProvider
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +124,10 @@ class MainActivity : ComponentActivity() {
                     val dayStart = remember { ReminderScheduler.todayRange().first }
                     val doneTasks by taskDao.observeDone(dayStart)
                         .collectAsStateWithLifecycle(initialValue = emptyList())
+                    val archived by dao.observeArchived()
+                        .collectAsStateWithLifecycle(initialValue = emptyList())
+                    val archivedCount by dao.observeArchivedCount()
+                        .collectAsStateWithLifecycle(initialValue = 0)
                     val sourceConfigs by sourceDao.observeAll()
                         .collectAsStateWithLifecycle(initialValue = emptyList())
                     val sources = remember(records, sourceConfigs) {
@@ -130,6 +138,8 @@ class MainActivity : ComponentActivity() {
 
                     HomeScreen(
                         records = records,
+                        archived = archived,
+                        archivedCount = archivedCount,
                         tasks = tasks,
                         doneTasks = doneTasks,
                         sources = sources,
@@ -179,6 +189,25 @@ class MainActivity : ComponentActivity() {
                                 sbnKey?.let { NotificationCaptureService.cancelByKeys(listOf(it)) }
                                 dao.deleteByIds(ids)
                             }
+                        },
+                        onSoftDeleteRecords = { ids, keys, at ->
+                            scope.launch(Dispatchers.IO) {
+                                NotificationCaptureService.cancelByKeys(keys)
+                                dao.softDelete(ids, at)
+                            }
+                        },
+                        onRestoreRecords = { ids ->
+                            scope.launch(Dispatchers.IO) { dao.undelete(ids) }
+                        },
+                        onPurgeDeleted = { at ->
+                            scope.launch(Dispatchers.IO) { dao.purgeDeleted(at) }
+                        },
+                        onArchiveRecords = { ids, archive ->
+                            scope.launch(Dispatchers.IO) {
+                                if (archive) dao.archive(ids, System.currentTimeMillis())
+                                else dao.unarchive(ids)
+                            }
+                            toastOnUi(if (archive) "已归档 ${ids.size} 条" else "已移出归档 ${ids.size} 条")
                         },
                         onSaveTask = { task ->
                             scope.launch(Dispatchers.IO) {
@@ -380,9 +409,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class UndoState(val ids: List<Long>, val at: Long)
+
 @Composable
 private fun HomeScreen(
     records: List<NotificationRecord>,
+    archived: List<NotificationRecord>,
+    archivedCount: Int,
     tasks: List<TaskEntity>,
     doneTasks: List<TaskEntity>,
     sources: List<SourceEntry>,
@@ -397,6 +430,10 @@ private fun HomeScreen(
     onTaskUndo: (TaskEntity) -> Unit,
     onSaveRecord: (NotificationRecord, Boolean) -> Unit,
     onDeleteRecords: (List<Long>, String?) -> Unit,
+    onSoftDeleteRecords: (List<Long>, List<String>, Long) -> Unit,
+    onRestoreRecords: (List<Long>) -> Unit,
+    onPurgeDeleted: (Long) -> Unit,
+    onArchiveRecords: (List<Long>, Boolean) -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
     onSourceMode: (SourceEntry, Int) -> Unit,
@@ -419,6 +456,12 @@ private fun HomeScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
 
+    var archiveView by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var undo by remember { mutableStateOf<UndoState?>(null) }
+    val scope = rememberCoroutineScope()
+
     var globalLead by remember { mutableIntStateOf(Prefs.globalLead(context)) }
     var todoLead by remember { mutableIntStateOf(Prefs.categoryLead(context, NotifCategory.TODO.name)) }
     var billLead by remember { mutableIntStateOf(Prefs.categoryLead(context, NotifCategory.BILL.name)) }
@@ -432,84 +475,182 @@ private fun HomeScreen(
     }
 
     val nextTask = remember(tasks) { tasks.minByOrNull { it.dueAt } }
-    val groups = remember(records) { DuplicateGrouper.group(records) }
-    val duplicatedRows = records.size - groups.size
+    val showArchive = archiveView && query.isBlank()
+    val visible = if (showArchive) archived else records
+    val inboxGroups = remember(records) { DuplicateGrouper.group(records) }
+    val groups = remember(visible) { DuplicateGrouper.group(visible) }
+    val duplicatedRows = inboxGroups.size.let { records.size - it }
     val promoCount = records.count { it.category == NotifCategory.PROMO.name }
 
-    Column(
+    fun exitManage() {
+        managing = false
+        selectedIds = emptySet()
+    }
+
+    fun deleteSelected() {
+        val ids = DuplicateGrouper.expandSelection(groups, selectedIds)
+        if (ids.isEmpty()) return
+        val keys = groups
+            .filter { it.latest.id in selectedIds }
+            .flatMap { group -> group.records.mapNotNull { it.sbnKey } }
+        val at = System.currentTimeMillis()
+        onSoftDeleteRecords(ids, keys, at)
+        undo = UndoState(ids = ids, at = at)
+        exitManage()
+        scope.launch {
+            delay(5_000)
+            onPurgeDeleted(at)
+            if (undo?.at == at) undo = null
+        }
+    }
+
+    fun archiveSelected() {
+        val ids = DuplicateGrouper.expandSelection(groups, selectedIds)
+        if (ids.isEmpty()) return
+        onArchiveRecords(ids, !showArchive)
+        exitManage()
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
     ) {
-        Header(
-            notificationCount = groups.size,
-            taskCount = tasks.size,
-            promoCount = if (tab == 0) promoCount else 0,
-            duplicateCount = if (tab == 0) duplicatedRows else 0,
-            onClear = onClearPromotions,
-            onClearDuplicates = {
-                val ids = DuplicateGrouper.redundantIds(groups)
-                if (ids.isNotEmpty()) onDeleteRecords(ids, null)
-            }
-        )
-        TabBar(
-            selected = tab,
-            notificationCount = groups.size,
-            taskCount = tasks.size,
-            onSelect = {
-                tab = it
-                // 切到待办时把搜索清掉，避免回来时列表还是过滤状态
-                if (it != 0) onQueryChange("")
-            },
-            onSources = { showSources = true },
-            onSettings = { showSettings = true }
-        )
-        if (tab == 0) {
-            SearchRow(query = query, onQueryChange = onQueryChange)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            if (!listenerEnabled) {
-                QuietBanner(
-                    title = "未开启通知使用权",
-                    body = "授予后才能读取系统通知，只能在系统设置里手动打开。",
-                    action = "去设置",
-                    onAction = onGrantClick
-                )
-            }
-            if (!exactAlarmAllowed) {
-                QuietBanner(
-                    title = "未开启精确闹钟",
-                    body = "不开这个权限，提醒可能被系统延后几十分钟。",
-                    action = "去开启",
-                    onAction = onExactAlarmClick
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
+            Header(
+                notificationCount = inboxGroups.size,
+                taskCount = tasks.size,
+                promoCount = if (tab == 0 && !showArchive) promoCount else 0,
+                duplicateCount = if (tab == 0 && !showArchive) duplicatedRows else 0,
+                onClear = onClearPromotions,
+                onClearDuplicates = {
+                    val ids = DuplicateGrouper.redundantIds(inboxGroups)
+                    if (ids.isNotEmpty()) onDeleteRecords(ids, null)
+                },
+                managing = managing
+            )
+            TabBar(
+                selected = tab,
+                notificationCount = inboxGroups.size,
+                taskCount = tasks.size,
+                onSelect = {
+                    tab = it
+                    exitManage()
+                    // 切 tab 时把搜索与归档这两个临时视图都重置
+                    archiveView = false
+                    if (it != 0) onQueryChange("")
+                },
+                onSources = { showSources = true },
+                onSettings = { showSettings = true },
+                managing = managing,
+                selectedCount = selectedIds.size,
+                allSelected = groups.isNotEmpty() && selectedIds.size >= groups.size,
+                onManage = { managing = true },
+                onCancelManage = { exitManage() },
+                onToggleAll = {
+                    selectedIds =
+                        if (selectedIds.size >= groups.size) emptySet()
+                        else groups.map { it.latest.id }.toSet()
+                }
+            )
             if (tab == 0) {
-                InboxTab(
-                    records = records,
-                    filter = filter,
-                    onFilter = { filter = it },
-                    nextTask = nextTask,
-                    now = now,
-                    listenerEnabled = listenerEnabled,
-                    searching = query.isNotBlank(),
-                    onRecordClick = { record, ids ->
-                        editingRecord = record
-                        editingDuplicateIds = ids
+                SearchRow(
+                    query = query,
+                    onQueryChange = { q ->
+                        if (q.isNotBlank()) archiveView = false
+                        onQueryChange(q)
                     },
-                    onTaskClick = { editingTask = it }
-                )
-            } else {
-                TaskTab(
-                    tasks = tasks,
-                    done = doneTasks,
-                    now = now,
-                    onTaskDone = onTaskDone,
-                    onTaskUndo = onTaskUndo,
-                    onTaskClick = { editingTask = it }
+                    enabled = !managing
                 )
             }
+            Column(modifier = Modifier.weight(1f)) {
+                if (!listenerEnabled) {
+                    QuietBanner(
+                        title = "未开启通知使用权",
+                        body = "授予后才能读取系统通知，只能在系统设置里手动打开。",
+                        action = "去设置",
+                        onAction = onGrantClick
+                    )
+                }
+                if (!exactAlarmAllowed) {
+                    QuietBanner(
+                        title = "未开启精确闹钟",
+                        body = "不开这个权限，提醒可能被系统延后几十分钟。",
+                        action = "去开启",
+                        onAction = onExactAlarmClick
+                    )
+                }
+                if (tab == 0) {
+                    InboxTab(
+                        records = visible,
+                        inboxCount = inboxGroups.size,
+                        archivedCount = archivedCount,
+                        archiveView = showArchive,
+                        filter = filter,
+                        onFilter = { f ->
+                            filter = f
+                            // 在归档视图里点「收件箱」这个胶囊就是回收件箱
+                            if (f == null) archiveView = false
+                        },
+                        onArchiveView = {
+                            archiveView = it
+                            filter = null
+                        },
+                        nextTask = nextTask,
+                        now = now,
+                        listenerEnabled = listenerEnabled,
+                        searching = query.isNotBlank(),
+                        managing = managing,
+                        selectedIds = selectedIds,
+                        onRecordClick = { record, ids ->
+                            editingRecord = record
+                            editingDuplicateIds = ids
+                        },
+                        onToggleSelect = { record ->
+                            selectedIds =
+                                if (record.id in selectedIds) selectedIds - record.id
+                                else selectedIds + record.id
+                        },
+                        onTaskClick = { editingTask = it }
+                    )
+                } else {
+                    TaskTab(
+                        tasks = tasks,
+                        done = doneTasks,
+                        now = now,
+                        onTaskDone = onTaskDone,
+                        onTaskUndo = onTaskUndo,
+                        onTaskClick = { editingTask = it }
+                    )
+                }
+            }
+            if (tab == 0 && managing) {
+                ManageBar(
+                    selectedCount = selectedIds.size,
+                    archiveLabel = if (showArchive) "移出归档" else "归档",
+                    onArchive = { archiveSelected() },
+                    onDelete = { deleteSelected() }
+                )
+            }
+        }
+
+        val pendingUndo = undo
+        if (pendingUndo != null && !managing) {
+            UndoBar(
+                text = "已删除 ${pendingUndo.ids.size} 条通知",
+                action = "撤销",
+                onAction = {
+                    onRestoreRecords(pendingUndo.ids)
+                    undo = null
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+            )
         }
     }
 
@@ -518,6 +659,7 @@ private fun HomeScreen(
         RecordSheet(
             record = record,
             duplicateIds = editingDuplicateIds,
+            archived = record.isArchived,
             onDismiss = {
                 editingRecord = null
                 editingDuplicateIds = emptyList()
@@ -529,6 +671,11 @@ private fun HomeScreen(
             },
             onDelete = { ids ->
                 onDeleteRecords(ids, record.sbnKey)
+                editingRecord = null
+                editingDuplicateIds = emptyList()
+            },
+            onArchiveToggle = { archive ->
+                onArchiveRecords(listOf(record.id) + editingDuplicateIds, archive)
                 editingRecord = null
                 editingDuplicateIds = emptyList()
             }

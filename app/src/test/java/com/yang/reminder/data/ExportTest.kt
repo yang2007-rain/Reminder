@@ -68,4 +68,17 @@ class ExportTest {
         assertTrue(Export.fileName(1_700_000_000_000L).startsWith("Reminder-"))
         assertTrue(Export.fileName(1_700_000_000_000L).endsWith(".json"))
     }
+
+    @Test
+    fun `归档状态写进导出`() {
+        val inbox = Export.toJson(listOf(record()), emptyList(), 1_700_000_000_000L)
+        assertTrue(inbox.contains("\"archived\": false"))
+
+        val archived = Export.toJson(
+            listOf(record().copy(archivedAt = 1_700_000_500_000L)),
+            emptyList(),
+            1_700_000_000_000L
+        )
+        assertTrue(archived.contains("\"archived\": true"))
+    }
 }

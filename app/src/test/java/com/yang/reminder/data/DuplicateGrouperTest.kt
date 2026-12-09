@@ -121,4 +121,36 @@ class DuplicateGrouperTest {
         val groups = DuplicateGrouper.group(records)
         assertEquals(records.size - groups.size, DuplicateGrouper.redundantIds(groups).size)
     }
+
+    @Test
+    fun `多选一条等于选中整个折叠组`() {
+        val records = listOf(
+            record(1, title = "张三"),
+            record(2, title = "张三"),
+            record(3, title = "张三"),
+            record(4, title = "李四")
+        )
+        val groups = DuplicateGrouper.group(records)
+        val expanded = DuplicateGrouper.expandSelection(groups, setOf(3L))
+        assertEquals(setOf(1L, 2L, 3L), expanded.toSet())
+    }
+
+    @Test
+    fun `多选跨组时按组展开且不重复`() {
+        val records = listOf(
+            record(1, title = "张三"),
+            record(2, title = "张三"),
+            record(4, title = "李四")
+        )
+        val groups = DuplicateGrouper.group(records)
+        val expanded = DuplicateGrouper.expandSelection(groups, setOf(2L, 4L))
+        assertEquals(3, expanded.size)
+        assertEquals(3, expanded.toSet().size)
+    }
+
+    @Test
+    fun `空选择不展开出任何 id`() {
+        val groups = DuplicateGrouper.group(listOf(record(1)))
+        assertTrue(DuplicateGrouper.expandSelection(groups, emptySet()).isEmpty())
+    }
 }

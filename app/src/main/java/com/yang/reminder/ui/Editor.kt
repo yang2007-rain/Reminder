@@ -193,9 +193,11 @@ private fun SheetActions(
 fun RecordSheet(
     record: NotificationRecord,
     duplicateIds: List<Long> = emptyList(),
+    archived: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (NotificationRecord) -> Unit,
-    onDelete: (List<Long>) -> Unit
+    onDelete: (List<Long>) -> Unit,
+    onArchiveToggle: (Boolean) -> Unit = {}
 ) {
     val foldedCount = duplicateIds.size + 1
     var title by remember(record.id) { mutableStateOf(record.title) }
@@ -274,6 +276,16 @@ fun RecordSheet(
                     SelectChip(label, importance == value) { importance = value }
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                if (archived) "移出归档，放回收件箱" else "归档这条，之后还能翻回来",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clickable { onArchiveToggle(!archived) }
+                    .padding(vertical = 8.dp)
+            )
 
             Spacer(Modifier.height(20.dp))
             SheetActions(

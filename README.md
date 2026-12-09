@@ -6,11 +6,21 @@
 
 ## 下载安装
 
-- 直接下载已编译的安装包：[Reminder-0.3.0.apk](https://github.com/yang2007-rain/Reminder/releases/download/v0.3.0/Reminder-0.3.0.apk)（已用固定密钥签名）
+- 直接下载已编译的安装包：[Reminder-0.3.1.apk](https://github.com/yang2007-rain/Reminder/releases/download/v0.3.1/Reminder-0.3.1.apk)（已用固定密钥签名）
 - 全部版本：[Releases](https://github.com/yang2007-rain/Reminder/releases)
 - 自己编译：`git clone https://github.com/yang2007-rain/Reminder.git`
 
 安装时系统会提示「未知来源应用」，允许后即可安装。首次打开需要在系统设置里授予「通知使用权」，否则收集不到任何通知。
+
+## 0.3.1 更新
+
+- **归档**：收件箱里把处理完的通知归档，从主列表移走但数据仍在（30 天保留策略不变），胶囊行「归档」可随时翻回来；编辑面板里再点一次即可移出。
+- **右上角「管理」**：与「来源 / 设置」并排。点进去进入多选模式——行首出现勾选框、整行点击即选中，右侧换成「全选 / 完成」，底部动作条是「归档 / 删除 N」。
+- **批量删除可撤销**：删除先做软删除（`deletedAt`），底部出现「已删除 N 条通知 · 撤销」，5 秒内点撤销即恢复，超时才真正从库里删掉。
+- **折叠组整体处理**：多选或删除某一行时自动展开它所在的折叠组，不会留下同会话的残片。
+- **管理模式下手动冻结**：分类胶囊与搜索框变灰不可点，避免选到一半切筛选、选择集和列表对不上。
+- **数据库 v5**：通知表新增 `archivedAt` / `deletedAt`，显式迁移保留原记录；导出的 JSON 多一个 `archived` 字段。
+- 修了一个空视图卡死的坑：归档清空后原来没有胶囊行可以退回收件箱，现在空列表也保留胶囊行。
 
 ## 0.3.0 更新
 
@@ -43,6 +53,7 @@
 - **准点提醒**：`AlarmManager` 精确闹钟 + `WorkManager` 兜底，按分类的提前量提醒；22:00–08:00 静默时段顺延到次日 08:00；开机由 `BootReceiver` 重排。
 - **重复消息折叠**：同包名 + 同标题的通知合并成一条，显示 `×N`，并提供「清理重复」一键删除。
 - **手动管理**：任意通知 / 待办可编辑标题正文、改分类、改重要度、改截止时间、删除；删除时同步撤销系统通知栏里的那条；完成可撤销。
+- **归档与批量操作**：单条归档、多选批量归档 / 删除、删除后 5 秒撤销。
 - **保留策略**：按分类差异化保留（见上），进程启动与监听器连接时清理。
 - **极简界面**：Compose 手写主题（纸面白 `#FBFBFA` + 墨色 `#1A1A1C`，唯一彩色是警示红 `#B8432C`），无光效、无动态取色。
 
@@ -79,7 +90,7 @@ app/src/main/java/com/yang/reminder/
 $env:JAVA_HOME = "D:\安卓\jbr"
 .\gradlew.bat :app:assembleDebug        # 调试包
 .\gradlew.bat :app:assembleRelease      # 签名包（需 keystore.properties，见下）
-.\gradlew.bat :app:testDebugUnitTest    # 45 个单测
+.\gradlew.bat :app:testDebugUnitTest    # 49 个单测
 ```
 
 release 签名读取根目录 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`），该文件与 `keystore/` 已在 `.gitignore` 中，不会入库。

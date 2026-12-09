@@ -17,15 +17,34 @@ interface NotificationDao {
     @Update
     suspend fun update(record: NotificationRecord)
 
-    @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 300")
-    fun observeRecent(): Flow<List<NotificationRecord>>
-
-    /** 搜索：标题、正文、大文本任一命中即可，空串返回全部 */
     @Query(
         """SELECT * FROM notifications
-           WHERE title LIKE '%' || :q || '%'
+           WHERE deletedAt IS NULL AND archivedAt IS NULL
+           ORDER BY postedAt DESC LIMIT 300"""
+    )
+    fun observeRecent(): Flow<List<NotificationRecord>>
+
+    /** 已归档：不参与收件箱列表与计数，但可以随时翻回来 */
+    @Query(
+        """SELECT * FROM notifications
+           WHERE deletedAt IS NULL AND archivedAt IS NOT NULL
+           ORDER BY archivedAt DESC LIMIT 300"""
+    )
+    fun observeArchived(): Flow<List<NotificationRecord>>
+
+    @Query(
+        """SELECT COUNT(*) FROM notifications
+           WHERE deletedAt IS NULL AND archivedAt IS NOT NULL"""
+    )
+    fun observeArchivedCount(): Flow<Int>
+
+    /** 搜索：标题、正文、大文本任一命中即可，空串返回全部；只搜收件箱里的 */
+    @Query(
+        """SELECT * FROM notifications
+           WHERE deletedAt IS NULL AND archivedAt IS NULL
+             AND (title LIKE '%' || :q || '%'
               OR text LIKE '%' || :q || '%'
-              OR IFNULL(bigText, '') LIKE '%' || :q || '%'
+              OR IFNULL(bigText, '') LIKE '%' || :q || '%')
            ORDER BY postedAt DESC LIMIT 300"""
     )
     fun observeSearch(q: String): Flow<List<NotificationRecord>>
@@ -40,6 +59,7 @@ interface NotificationDao {
     @Query(
         """SELECT * FROM notifications
            WHERE packageName = :pkg AND title = :title AND text = :text AND postedAt >= :since
+             AND deletedAt IS NULL AND archivedAt IS NULL
            ORDER BY postedAt DESC LIMIT 1"""
     )
     suspend fun findSimilar(pkg: String, title: String, text: String, since: Long): NotificationRecord?
@@ -48,6 +68,7 @@ interface NotificationDao {
     @Query(
         """SELECT * FROM notifications
            WHERE packageName = :pkg AND title = :title
+             AND deletedAt IS NULL AND archivedAt IS NULL
            ORDER BY postedAt DESC LIMIT 1"""
     )
     suspend fun findLatestBySession(pkg: String, title: String): NotificationRecord?
@@ -83,6 +104,25 @@ interface NotificationDao {
 
     @Query("DELETE FROM notifications WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
+
+    /** 归档：只改状态，数据仍在，可随时移出 */
+    @Query("UPDATE notifications SET archivedAt = :at WHERE id IN (:ids)")
+    suspend fun archive(ids: List<Long>, at: Long)
+
+    @Query("UPDATE notifications SET archivedAt = NULL WHERE id IN (:ids)")
+    suspend fun unarchive(ids: List<Long>)
+
+    /** 软删除：先隐藏，撤销期内可恢复 */
+    @Query("UPDATE notifications SET deletedAt = :at WHERE id IN (:ids)")
+    suspend fun softDelete(ids: List<Long>, at: Long)
+
+    @Query("UPDATE notifications SET deletedAt = NULL WHERE id IN (:ids)")
+    suspend fun undelete(ids: List<Long>)
+
+    /** 撤销期结束后真正落库删除 */
+    @Query("DELETE FROM notifications WHERE deletedAt IS NOT NULL AND deletedAt <= :at")
+    suspend fun purgeDeleted(at: Long): Int
+
 
     @Query("DELETE FROM notifications")
     suspend fun clearAll()
