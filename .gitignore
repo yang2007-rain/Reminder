@@ -1,0 +1,25 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# 本地签名材料，永不入库
+keystore.properties
+keystore/
+
+# 仓库整洁：本地截图与临时预览图不入库（docs/ 下保留展示用图）
+/*.png
+/docs/*
+!docs/icon-512.png
+!docs/icon-on-device.png

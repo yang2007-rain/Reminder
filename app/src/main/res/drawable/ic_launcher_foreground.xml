@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图标前景：几何字标 R + 右侧提醒红点。纯色形状，无渐变无阴影。
+     图形全部收在以画布中心为圆心、半径 25 单位的圆内：
+     实测该机（HyperOS）对自适应图标只显示中央 61 单位见方的区域，
+     这样无论是原生 72 单位遮罩还是 HyperOS 的收紧裁剪，都不会被切边。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 竖笔 -->
+    <path
+        android:pathData="M40,34.75 L40,70"
+        android:strokeColor="#1A1A1C"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="butt" />
+
+    <!-- 上半圆碗 -->
+    <path
+        android:pathData="M40,38 L56,38 A8,8 0,0,1 56,54 L40,54"
+        android:strokeColor="#1A1A1C"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="butt" />
+
+    <!-- 斜腿 -->
+    <path
+        android:pathData="M57,54 L66,66.5"
+        android:strokeColor="#1A1A1C"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="butt" />
+
+    <!-- 唯一的彩色：待处理提醒点 -->
+    <path
+        android:pathData="M70.5,43 m-2.2,0 a2.2,2.2 0,1,1 4.4,0 a2.2,2.2 0,1,1 -4.4,0"
+        android:fillColor="#B8432C" />
+</vector>
+
