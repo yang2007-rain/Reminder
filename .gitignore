@@ -24,9 +24,19 @@ keystore/
 !docs/icon-512.png
 !docs/icon-on-device.png
 !docs/settings.png
+!docs/inbox.png
+!docs/inbox-dark.png
+!docs/tasks.png
+!docs/manage.png
 ui*.xml
 
 # CI 日志临时文件
 ci-logs/
 ci*.zip
 /*.xml
+
+# 设计稿截图留在本地，只把 HTML 规格入库
+design/*.png
+design/*.txt
+design/*.ps1
+/*.apk

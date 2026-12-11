@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Reminder · Apple HIG 重设计预览</title>
+<style>
+  :root{
+    --page:#DEDDD8; --page-ink:#17171A; --page-ink2:#5F5F63;
+    font-synthesis-weight:none;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--page);font-family:-apple-system,"SF Pro Text","Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .page{width:1360px;padding:44px 40px 52px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:34px}
+  .head h2{font-size:26px;font-weight:600;letter-spacing:-.4px;color:var(--page-ink)}
+  .head p{font-size:14px;color:var(--page-ink2);margin-top:6px}
+  .head .tag{font-size:12px;letter-spacing:.16em;color:var(--page-ink2)}
+  .grid{display:grid;grid-template-columns:repeat(3,390px);gap:34px 40px;justify-content:start}
+  figure{width:390px}
+  figcaption{font-size:13px;line-height:18px;color:var(--page-ink);margin-bottom:10px}
+  figcaption b{font-weight:600}
+  figcaption span{color:var(--page-ink2)}
+
+  /* ---------- 手机外框 ---------- */
+  .phone{
+    position:relative;width:390px;height:844px;border-radius:46px;overflow:hidden;
+    background:var(--bg);color:var(--label);
+    border:1px solid rgba(0,0,0,.10);
+    --bg:#F1F0EC; --card:#FFFFFF; --sep:#E2E0DA; --label:#17171A; --label2:#5F5F63;
+    --label3:#6B6B70; --accent:#B8432C; --fill:rgba(120,120,128,.10);
+    --tabbg:#FBFBF9;
+  }
+  .phone.dark{
+    --bg:#0E0E10; --card:#1C1C1E; --sep:#2E2E31; --label:#ECECED; --label2:#9C9CA2;
+    --label3:#8E8E93; --accent:#D9705A; --fill:rgba(120,120,128,.22);
+    --tabbg:#141416;
+    border-color:rgba(255,255,255,.08);
+  }
+  .shot{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+
+  .statusbar{height:54px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 6px;color:var(--label)}
+  .statusbar .time{font-size:15px;font-weight:600;letter-spacing:.2px}
+  .statusbar .right{display:flex;align-items:center;gap:6px}
+  .statusbar svg{display:block}
+
+  .toolbar{padding:2px 20px 0}
+  .toolbar .row1{display:flex;align-items:center;justify-content:space-between}
+  h1{font-size:32px;line-height:38px;font-weight:400;letter-spacing:-.6px}
+  .sub{font-size:13px;line-height:18px;color:var(--label3);margin-top:3px}
+  .act{font-size:17px;line-height:22px;color:var(--label);display:flex;align-items:center;gap:16px;height:44px}
+  .act i{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:-10px}
+
+  .search{margin:12px 20px 0;height:40px;border-radius:11px;background:var(--fill);display:flex;align-items:center;gap:8px;padding:0 10px}
+  .search .ph{font-size:17px;color:var(--label3)}
+  .search .ico{color:var(--label3)}
+
+  .focus{padding:26px 20px 8px}
+  .eyebrow{display:flex;align-items:baseline;justify-content:space-between}
+  .eyebrow .k{font-size:12px;letter-spacing:.16em;color:var(--label3)}
+  .eyebrow .v{font-size:12px;letter-spacing:.04em;color:var(--label3)}
+  .countline{display:flex;align-items:baseline;gap:5px;margin-top:12px}
+  .countline .lead{font-size:17px;color:var(--label2)}
+  .countline .num{font-size:40px;line-height:44px;font-weight:400;letter-spacing:-1px;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .countline .unit{font-size:17px;color:var(--label2)}
+  .countline .num.urgent{color:var(--accent)}
+  .fuse{height:2px;border-radius:1px;background:var(--sep);margin-top:16px;position:relative;overflow:hidden}
+  .fuse i{position:absolute;left:0;top:0;bottom:0;background:var(--label);border-radius:1px}
+  .fuse i.urgent{background:var(--accent)}
+  .focus .task{font-size:17px;line-height:23px;font-weight:600;margin-top:14px}
+  .focus .meta{font-size:13px;line-height:18px;color:var(--label3);margin-top:3px}
+
+  .sect{margin-top:28px}
+  .sect-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 22px 8px}
+  .sect-head .k{font-size:12px;letter-spacing:.16em;color:var(--label3)}
+  .sect-head .n{font-size:12px;color:var(--label3);letter-spacing:.04em}
+  .card{background:var(--card);border-radius:16px;margin:0 16px;overflow:hidden}
+  .cell{position:relative;display:flex;gap:12px;padding:13px 16px 14px}
+  .cell+.cell::before{content:"";position:absolute;left:78px;right:0;top:0;height:1px;background:var(--sep);transform:scaleY(.5);transform-origin:top}
+  .cell:has(.check)::before{left:112px}
+  .cell.selected{background:var(--fill)}
+  .appicon{width:38px;height:38px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--fill);color:var(--label2)}
+  .appicon.blue{background:#3B5A8C;color:#fff}
+  .appicon.clay{background:#8C4A38;color:#fff}
+  .body{flex:1;min-width:0}
+  .line1{display:flex;align-items:center;gap:6px}
+  .appname{font-size:13px;line-height:17px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tagurgent{font-size:11px;line-height:15px;letter-spacing:.06em;color:var(--accent);border:1px solid currentColor;border-radius:4px;padding:0 4px;flex:0 0 auto}
+  .tagmuted{font-size:11px;line-height:15px;letter-spacing:.06em;color:var(--label3);border:1px solid var(--sep);border-radius:4px;padding:0 4px;flex:0 0 auto}
+  .times{margin-left:auto;font-size:13px;line-height:17px;color:var(--label3);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .title{font-size:17px;line-height:22px;font-weight:600;margin-top:3px;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .text{font-size:15px;line-height:20px;color:var(--label2);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .text.dim{color:var(--label3)}
+  .mult{font-size:13px;color:var(--label3);margin-left:2px}
+
+  .chips{display:flex;gap:8px;padding:18px 20px 0;overflow:hidden}
+  .chip{height:32px;border-radius:16px;padding:0 13px;display:flex;align-items:center;gap:5px;font-size:15px;line-height:20px;color:var(--label2);background:var(--card);border:1px solid var(--sep)}
+  .chip.on{background:var(--label);color:var(--card);border-color:transparent}
+  .chip .c{font-size:12px;opacity:.65;font-variant-numeric:tabular-nums}
+
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:83px;background:var(--tabbg);border-top:1px solid var(--sep);display:flex;padding-top:8px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--label3)}
+  .tab .ic{position:relative;display:flex}
+  .tab .badge{position:absolute;top:-5px;left:13px;min-width:16px;height:16px;border-radius:8px;background:var(--label);color:var(--tabbg);font-size:10.5px;line-height:16px;text-align:center;padding:0 4px;font-variant-numeric:tabular-nums}
+  .tab .lb{font-size:10.5px;letter-spacing:.02em}
+  .tab.on{color:var(--label)}
+  .homebar{position:absolute;left:50%;transform:translateX(-50%);bottom:9px;width:134px;height:5px;border-radius:3px;background:var(--label);opacity:.8}
+
+  .actionbar{position:absolute;left:0;right:0;bottom:0;height:84px;background:var(--tabbg);border-top:1px solid var(--sep);display:flex;align-items:center;padding:0 22px;gap:10px}
+  .abtn{height:44px;display:flex;align-items:center;gap:7px;font-size:17px;color:var(--label);padding:0 8px;border-radius:10px}
+  .abtn.danger{color:var(--accent);margin-left:auto}
+
+  .check{width:22px;height:22px;border-radius:11px;border:1.5px solid var(--label3);flex:0 0 auto;margin-top:6px;display:flex;align-items:center;justify-content:center;color:var(--card)}
+  .check.on{background:var(--label);border-color:var(--label)}
+
+  .tcell{padding:13px 16px}
+  .tcheck{width:24px;height:24px;border-radius:12px;border:1.5px solid var(--label3);flex:0 0 auto;margin-top:1px;display:flex;align-items:center;justify-content:center;color:var(--card)}
+  .tcheck.done{background:var(--fill);border-color:transparent;color:var(--label3)}
+  .tdone .title{text-decoration:line-through;color:var(--label3);font-weight:400}
+  .meta2{font-size:13px;line-height:18px;color:var(--label3);margin-top:3px;display:flex;gap:6px;align-items:center}
+  .meta2 .hot{color:var(--accent)}
+
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.28)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;padding:8px 0 34px}
+  .grab{width:36px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 6px}
+  .sheethead{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 14px}
+  .sheethead b{font-size:17px;font-weight:600;color:var(--label)}
+  .sheethead span{font-size:17px;color:var(--label2)}
+  .gcard{background:var(--bg);border-radius:14px;margin:0 16px;overflow:hidden}
+  .grow{display:flex;align-items:center;gap:10px;padding:12px 14px;position:relative;min-height:48px}
+  .grow+.grow::before{content:"";position:absolute;left:14px;right:0;top:0;height:1px;background:var(--sep);transform:scaleY(.5)}
+  .grow .lbl{font-size:17px;color:var(--label);flex:1}
+  .grow .val{font-size:17px;color:var(--label2)}
+  .hint{font-size:13px;line-height:18px;color:var(--label3);padding:8px 22px 0}
+  .glabel{font-size:12px;letter-spacing:.12em;color:var(--label3);padding:18px 22px 7px}
+  .switch{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:0 0 auto}
+  .switch.on{background:var(--label)}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:14px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.18)}
+  .switch.on::after{left:22px}
+  .segs{display:flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
+  .segs span{font-size:13px;color:var(--label);padding:5px 10px;border-radius:7px}
+  .segs span.on{background:var(--card);font-weight:600}
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.6" cy="8.6" r="5.9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M13 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.6 13.2 5.9 6.3A2 2 0 0 1 7.8 5h8.4a2 2 0 0 1 1.9 1.3l2.3 6.9v3.6a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2v-3.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M3.7 13.4h4.1l.9 2h6.6l.9-2h4.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 6.6l1.9 1.9 3-3.4M4 15l1.9 1.9 3-3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.4 7h7.4M12.4 15.4h7.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4 9.6h16v7.8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><rect x="5.6" y="4.6" width="12.8" height="3.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.2 13.4h3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.4l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.6 6.6h14.8M9.4 4.4h5.2M6.6 6.6l.9 12a1.8 1.8 0 0 0 1.8 1.7h5.4a1.8 1.8 0 0 0 1.8-1.7l.9-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.4l7.4 3.9v9.4L12 20.6 4.6 16.7V7.3L12 3.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4.7 7.4 12 11.2l7.3-3.8M12 11.2v9.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.2 5.6 15.6 12l-6.4 6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.6A2.6 2.6 0 0 1 6.6 4h10.8A2.6 2.6 0 0 1 20 6.6v7.2a2.6 2.6 0 0 1-2.6 2.6H9.4L4.9 20V6.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.6 10.2a5.4 5.4 0 0 1 10.8 0c0 4 1.6 5.4 1.6 5.4H5s1.6-1.4 1.6-5.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.2 18.6a1.9 1.9 0 0 0 3.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 18 12"><rect x="0" y="7.6" width="3" height="4.2" rx="1" fill="currentColor"/><rect x="4.7" y="5.4" width="3" height="6.4" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="3" height="8.8" rx="1" fill="currentColor"/><rect x="14.1" y="0.6" width="3" height="11.2" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 18 13"><path d="M1 4.3a12 12 0 0 1 16 0M3.9 7.3a7.7 7.7 0 0 1 10.2 0M7 10.2a3.3 3.3 0 0 1 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9" cy="12" r="1" fill="currentColor"/></symbol>
+</svg>
+
+<div class="page">
+  <div class="head">
+    <div>
+      <h2>Reminder · 界面重设计预览</h2>
+      <p>依据 apple-design（Apple HIG）重排：分组列表 / 大字正文 / 底部标签栏 / 44pt 命中区。配色仍是纸面白 + 墨 + 警示红。</p>
+    </div>
+    <div class="tag">v0.3.1 → 0.4 草案</div>
+  </div>
+
+  <div class="grid">
+
+    <!-- 1 现状 -->
+    <figure>
+      <figcaption><b>现状</b> <span>· 0.3.1 收件箱：正文 12–13sp、动作 28dp、标签与动作混在一行</span></figcaption>
+      <div class="phone"><img class="shot" src="current-inbox.png"></div>
+    </figure>
+
+    <!-- 2 新收件箱 浅色 -->
+    <figure>
+      <figcaption><b>新 · 收件箱</b> <span>· 浅色：账本式倒计时 + 分组卡片，正文提到 15/17pt</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><div class="time">9:41</div><div class="right">
+          <svg width="18" height="12"><use href="#i-signal"/></svg><svg width="18" height="13"><use href="#i-wifi"/></svg>
+          <svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y="1.2" width="22" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.1" y="2.7" width="17" height="7.6" rx="2" fill="currentColor"/><path d="M24.2 4.6v3.8c1.1-.4 1.4-1 1.4-1.9s-.3-1.5-1.4-1.9Z" fill="currentColor" opacity=".38"/></svg>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="row1">
+            <div>
+              <h1>Reminder</h1>
+              <div class="sub">收件箱 · 12 条通知 · 3 项待办 · 2 条重复</div>
+            </div>
+            <div class="act">管理<i><svg width="24" height="24"><use href="#i-more"/></svg></i></div>
+          </div>
+        </div>
+
+        <div class="search">
+          <span class="ico"><svg width="18" height="18"><use href="#i-search"/></svg></span>
+          <span class="ph">搜索标题或正文</span>
+        </div>
+
+        <div class="focus">
+          <div class="eyebrow"><span class="k">接 下 来</span><span class="v">截止 今天 18:00</span></div>
+          <div class="countline"><span class="lead">还剩</span><span class="num">2</span><span class="unit">小时</span><span class="num">14</span><span class="unit">分</span></div>
+          <div class="fuse"><i style="width:62%"></i></div>
+          <div class="task">明天下午 3 点前提交作业</div>
+          <div class="meta">教务通知 · 识别自「明天下午3点前提交作业」</div>
+        </div>
+
+        <div class="chips">
+          <div class="chip on">全部<span class="c">12</span></div>
+          <div class="chip">待办<span class="c">3</span></div>
+          <div class="chip">验证码<span class="c">2</span></div>
+          <div class="chip">物流<span class="c">2</span></div>
+        </div>
+
+        <div class="sect">
+          <div class="sect-head"><span class="k">待 办 · 日 程</span><span class="n">3</span></div>
+          <div class="card">
+            <div class="cell">
+              <div class="appicon clay"><svg width="20" height="20"><use href="#i-bell"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">教务通知</span><span class="tagurgent">紧急</span><span class="times">还剩 2 小时</span></div>
+                <div class="title">明天下午 3 点前提交作业</div>
+                <div class="text">12 月 12 日 15:00 前提交实验报告</div>
+              </div>
+            </div>
+            <div class="cell">
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="times">今天 14:02</span></div>
+                <div class="title">周四小组汇报抽签</div>
+                <div class="text">链接在群公告，今晚八点截止</div>
+              </div>
+            </div>
+            <div class="cell">
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="mult">×3</span><span class="times">今天 12:31</span></div>
+                <div class="title">实验报告模板更新</div>
+                <div class="text">第三页表头已改，请重新下载</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabbar">
+          <div class="tab on"><span class="ic"><svg width="24" height="24"><use href="#i-inbox"/></svg><span class="badge">12</span></span><span class="lb">收件箱</span></div>
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-tasks"/></svg><span class="badge">3</span></span><span class="lb">待办</span></div>
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-archive"/></svg></span><span class="lb">归档</span></div>
+        </div>
+        <div class="homebar"></div>
+      </div>
+    </figure>
+
+    <!-- 3 新收件箱 深色 -->
+    <figure>
+      <figcaption><b>新 · 深色</b> <span>· 黑底分组、卡片 #1C1C1E；红换成 #D9705A（5.2:1）</span></figcaption>
+      <div class="phone dark">
+        <div class="statusbar"><div class="time">9:41</div><div class="right">
+          <svg width="18" height="12"><use href="#i-signal"/></svg><svg width="18" height="13"><use href="#i-wifi"/></svg>
+          <svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y="1.2" width="22" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.1" y="2.7" width="17" height="7.6" rx="2" fill="currentColor"/><path d="M24.2 4.6v3.8c1.1-.4 1.4-1 1.4-1.9s-.3-1.5-1.4-1.9Z" fill="currentColor" opacity=".38"/></svg>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="row1">
+            <div>
+              <h1>Reminder</h1>
+              <div class="sub">收件箱 · 12 条通知 · 3 项待办 · 2 条重复</div>
+            </div>
+            <div class="act">管理<i><svg width="24" height="24"><use href="#i-more"/></svg></i></div>
+          </div>
+        </div>
+
+        <div class="search">
+          <span class="ico"><svg width="18" height="18"><use href="#i-search"/></svg></span>
+          <span class="ph">搜索标题或正文</span>
+        </div>
+
+        <div class="focus">
+          <div class="eyebrow"><span class="k">接 下 来</span><span class="v">截止 今天 18:00</span></div>
+          <div class="countline"><span class="lead">还剩</span><span class="num urgent">2</span><span class="unit">小时</span><span class="num urgent">14</span><span class="unit">分</span></div>
+          <div class="fuse"><i class="urgent" style="width:62%"></i></div>
+          <div class="task">明天下午 3 点前提交作业</div>
+          <div class="meta">教务通知 · 识别自「明天下午3点前提交作业」</div>
+        </div>
+
+        <div class="chips">
+          <div class="chip on">全部<span class="c">12</span></div>
+          <div class="chip">待办<span class="c">3</span></div>
+          <div class="chip">验证码<span class="c">2</span></div>
+          <div class="chip">物流<span class="c">2</span></div>
+        </div>
+
+        <div class="sect">
+          <div class="sect-head"><span class="k">待 办 · 日 程</span><span class="n">3</span></div>
+          <div class="card">
+            <div class="cell">
+              <div class="appicon clay"><svg width="20" height="20"><use href="#i-bell"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">教务通知</span><span class="tagurgent">紧急</span><span class="times">还剩 2 小时</span></div>
+                <div class="title">明天下午 3 点前提交作业</div>
+                <div class="text">12 月 12 日 15:00 前提交实验报告</div>
+              </div>
+            </div>
+            <div class="cell">
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="times">今天 14:02</span></div>
+                <div class="title">周四小组汇报抽签</div>
+                <div class="text">链接在群公告，今晚八点截止</div>
+              </div>
+            </div>
+            <div class="cell">
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="mult">×3</span><span class="times">今天 12:31</span></div>
+                <div class="title">实验报告模板更新</div>
+                <div class="text">第三页表头已改，请重新下载</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabbar">
+          <div class="tab on"><span class="ic"><svg width="24" height="24"><use href="#i-inbox"/></svg><span class="badge">12</span></span><span class="lb">收件箱</span></div>
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-tasks"/></svg><span class="badge">3</span></span><span class="lb">待办</span></div>
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-archive"/></svg></span><span class="lb">归档</span></div>
+        </div>
+        <div class="homebar"></div>
+      </div>
+    </figure>
+
+    <!-- 4 管理模式 -->
+    <figure>
+      <figcaption><b>新 · 管理模式</b> <span>· 圆形勾选（22pt）+ 顶部「全选 / 完成」+ 底部动作条</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><div class="time">9:41</div><div class="right">
+          <svg width="18" height="12"><use href="#i-signal"/></svg><svg width="18" height="13"><use href="#i-wifi"/></svg>
+          <svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y="1.2" width="22" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.1" y="2.7" width="17" height="7.6" rx="2" fill="currentColor"/><path d="M24.2 4.6v3.8c1.1-.4 1.4-1 1.4-1.9s-.3-1.5-1.4-1.9Z" fill="currentColor" opacity=".38"/></svg>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="row1">
+            <div>
+              <h1 style="font-size:22px;line-height:28px;letter-spacing:-.3px">已选 3 项</h1>
+              <div class="sub">点按通知可继续加选</div>
+            </div>
+            <div class="act">全选<span style="display:inline-block;width:6px"></span><b style="font-weight:600">完成</b></div>
+          </div>
+        </div>
+
+        <div class="sect" style="margin-top:18px">
+          <div class="sect-head"><span class="k">待 办 · 日 程</span><span class="n">3</span></div>
+          <div class="card">
+            <div class="cell selected">
+              <div class="check on"><svg width="13" height="13"><use href="#i-check"/></svg></div>
+              <div class="appicon clay"><svg width="20" height="20"><use href="#i-bell"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">教务通知</span><span class="tagurgent">紧急</span><span class="times">还剩 2 小时</span></div>
+                <div class="title">明天下午 3 点前提交作业</div>
+                <div class="text">12 月 12 日 15:00 前提交实验报告</div>
+              </div>
+            </div>
+            <div class="cell selected">
+              <div class="check on"><svg width="13" height="13"><use href="#i-check"/></svg></div>
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="times">今天 14:02</span></div>
+                <div class="title">周四小组汇报抽签</div>
+                <div class="text">链接在群公告，今晚八点截止</div>
+              </div>
+            </div>
+            <div class="cell selected">
+              <div class="check on"><svg width="13" height="13"><use href="#i-check"/></svg></div>
+              <div class="appicon blue"><svg width="20" height="20"><use href="#i-chat"/></svg></div>
+              <div class="body">
+                <div class="line1"><span class="appname">课程群</span><span class="mult">×3</span><span class="times">今天 12:31</span></div>
+                <div class="title">实验报告模板更新</div>
+                <div class="text">第三页表头已改，请重新下载</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="actionbar">
+          <div class="abtn"><svg width="21" height="21"><use href="#i-archive"/></svg>归档</div>
+          <div class="abtn danger"><svg width="21" height="21"><use href="#i-trash"/></svg>删除 3</div>
+        </div>
+        <div class="homebar"></div>
+      </div>
+    </figure>
+
+    <!-- 5 待办页 -->
+    <figure>
+      <figcaption><b>新 · 待办</b> <span>· 今天 / 明天 / 已完成分开；完成项不再用正文色</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><div class="time">9:41</div><div class="right">
+          <svg width="18" height="12"><use href="#i-signal"/></svg><svg width="18" height="13"><use href="#i-wifi"/></svg>
+          <svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y="1.2" width="22" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.1" y="2.7" width="17" height="7.6" rx="2" fill="currentColor"/><path d="M24.2 4.6v3.8c1.1-.4 1.4-1 1.4-1.9s-.3-1.5-1.4-1.9Z" fill="currentColor" opacity=".38"/></svg>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="row1">
+            <div>
+              <h1>待办</h1>
+              <div class="sub">3 项进行中 · 1 项今天完成</div>
+            </div>
+            <div class="act">管理<i><svg width="24" height="24"><use href="#i-more"/></svg></i></div>
+          </div>
+        </div>
+
+        <div class="sect" style="margin-top:20px">
+          <div class="sect-head"><span class="k">今 天</span><span class="n">2</span></div>
+          <div class="card">
+            <div class="cell tcell">
+              <div class="tcheck"></div>
+              <div class="body">
+                <div class="title">明天下午 3 点前提交作业</div>
+                <div class="meta2"><span class="hot">还剩 2 小时 14 分</span><span>·</span><span>教务通知</span></div>
+              </div>
+            </div>
+            <div class="cell tcell">
+              <div class="tcheck"></div>
+              <div class="body">
+                <div class="title">晚上八点前完成小组抽签</div>
+                <div class="meta2"><span>还剩 5 小时 46 分</span><span>·</span><span>课程群</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sect" style="margin-top:22px">
+          <div class="sect-head"><span class="k">明 天</span><span class="n">1</span></div>
+          <div class="card">
+            <div class="cell tcell">
+              <div class="tcheck"></div>
+              <div class="body">
+                <div class="title">取快递</div>
+                <div class="meta2"><span>明天 20:00 前</span><span>·</span><span>菜鸟驿站</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sect" style="margin-top:22px">
+          <div class="sect-head"><span class="k">今 天 完 成</span><span class="n">1</span></div>
+          <div class="card">
+            <div class="cell tcell tdone">
+              <div class="tcheck done"><svg width="13" height="13"><use href="#i-check"/></svg></div>
+              <div class="body">
+                <div class="title">确认实验课分组</div>
+                <div class="meta2"><span>今天 11:20 完成 · 撤销</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabbar">
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-inbox"/></svg><span class="badge">12</span></span><span class="lb">收件箱</span></div>
+          <div class="tab on"><span class="ic"><svg width="24" height="24"><use href="#i-tasks"/></svg><span class="badge">3</span></span><span class="lb">待办</span></div>
+          <div class="tab"><span class="ic"><svg width="24" height="24"><use href="#i-archive"/></svg></span><span class="lb">归档</span></div>
+        </div>
+        <div class="homebar"></div>
+      </div>
+    </figure>
+
+    <!-- 6 设置 -->
+    <figure>
+      <figcaption><b>新 · 设置</b> <span>· 底部卡片面板、分组行、单一强调（墨色）开关，提前量改为分段控件</span></figcaption>
+      <div class="phone">
+        <div class="statusbar"><div class="time">9:41</div><div class="right">
+          <svg width="18" height="12"><use href="#i-signal"/></svg><svg width="18" height="13"><use href="#i-wifi"/></svg>
+          <svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y="1.2" width="22" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".38" stroke-width="1.1"/><rect x="2.1" y="2.7" width="17" height="7.6" rx="2" fill="currentColor"/><path d="M24.2 4.6v3.8c1.1-.4 1.4-1 1.4-1.9s-.3-1.5-1.4-1.9Z" fill="currentColor" opacity=".38"/></svg>
+        </div></div>
+
+        <div class="toolbar">
+          <div class="row1">
+            <div>
+              <h1>Reminder</h1>
+              <div class="sub">收件箱 · 12 条通知 · 3 项待办</div>
+            </div>
+            <div class="act">管理<i><svg width="24" height="24"><use href="#i-more"/></svg></i></div>
+          </div>
+        </div>
+        <div class="search"><span class="ico"><svg width="18" height="18"><use href="#i-search"/></svg></span><span class="ph">搜索标题或正文</span></div>
+
+        <div class="focus">
+          <div class="eyebrow"><span class="k">接 下 来</span><span class="v">截止 今天 18:00</span></div>
+          <div class="countline"><span class="lead">还剩</span><span class="num">2</span><span class="unit">小时</span><span class="num">14</span><span class="unit">分</span></div>
+          <div class="fuse"><i style="width:62%"></i></div>
+          <div class="task">明天下午 3 点前提交作业</div>
+        </div>
+
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sheethead"><b>设置</b><span>完成</span></div>
+
+          <div class="glabel">提 醒</div>
+          <div class="gcard">
+            <div class="grow"><span class="lbl">提前提醒</span>
+              <div class="segs"><span>15 分</span><span class="on">1 小时</span><span>1 天</span></div>
+            </div>
+            <div class="grow"><span class="lbl">每日汇总</span><div class="switch on"></div></div>
+            <div class="grow"><span class="lbl">只在重要通知时响铃</span><div class="switch on"></div></div>
+          </div>
+          <div class="hint">重要通知按紧急程度、来源与截止时间判定</div>
+
+          <div class="glabel">数 据</div>
+          <div class="gcard">
+            <div class="grow"><span class="lbl">保留 30 天</span><span class="val">更改</span><svg width="18" height="18" style="color:var(--label3)"><use href="#i-chev"/></svg></div>
+            <div class="grow"><span class="lbl">导出为 JSON</span><svg width="18" height="18" style="color:var(--label3)"><use href="#i-chev"/></svg></div>
+            <div class="grow"><span class="lbl">通知来源</span><span class="val">14 个应用</span><svg width="18" height="18" style="color:var(--label3)"><use href="#i-chev"/></svg></div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+    </figure>
+
+  </div>
+</div>
+</body>
+</html>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import com.yang.reminder.classify.NotifCategory
 import com.yang.reminder.data.Editing
 import com.yang.reminder.data.NotificationRecord
 import com.yang.reminder.data.TaskEntity
+import com.yang.reminder.ui.theme.LocalTones
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -121,20 +123,27 @@ fun SelectChip(label: String, isSelected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         modifier = Modifier
-            .clip(shape)
-            .then(
-                if (isSelected) Modifier.background(MaterialTheme.colorScheme.onBackground)
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .heightIn(min = 44.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isSelected) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .then(
+                    if (isSelected) Modifier.background(MaterialTheme.colorScheme.onBackground)
+                    else Modifier.background(LocalTones.current.card)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                )
+                .padding(horizontal = 13.dp, vertical = 7.dp)
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isSelected) LocalTones.current.card
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -278,14 +287,26 @@ fun RecordSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            Text(
-                if (archived) "移出归档，放回收件箱" else "归档这条，之后还能翻回来",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LocalTones.current.fill)
                     .clickable { onArchiveToggle(!archived) }
-                    .padding(vertical = 8.dp)
-            )
+                    .padding(start = 14.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlyphIcon(Glyph.Archive, MaterialTheme.colorScheme.onSurfaceVariant, 20.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (archived) "移出归档，放回收件箱" else "归档这条，之后还能翻回来",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                GlyphIcon(Glyph.Chevron, MaterialTheme.colorScheme.onSurfaceVariant, 16.dp)
+            }
 
             Spacer(Modifier.height(20.dp))
             SheetActions(

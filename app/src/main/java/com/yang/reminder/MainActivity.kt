@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yang.reminder.classify.NotifCategory
@@ -48,16 +50,19 @@ import com.yang.reminder.data.SourceConfig
 import com.yang.reminder.data.TaskEntity
 import com.yang.reminder.reminder.ReminderScheduler
 import com.yang.reminder.service.NotificationCaptureService
-import com.yang.reminder.ui.Header
+import com.yang.reminder.ui.BottomTabBar
+import com.yang.reminder.ui.Glyph
+import com.yang.reminder.ui.HeaderAction
 import com.yang.reminder.ui.InboxTab
 import com.yang.reminder.ui.ManageBar
 import com.yang.reminder.ui.QuietBanner
 import com.yang.reminder.ui.RecordSheet
-import com.yang.reminder.ui.SearchRow
+import com.yang.reminder.ui.ScreenHeader
+import com.yang.reminder.ui.SearchField
 import com.yang.reminder.ui.SettingsSheet
 import com.yang.reminder.ui.SourceEntry
 import com.yang.reminder.ui.SourcesSheet
-import com.yang.reminder.ui.TabBar
+import com.yang.reminder.ui.TabSpec
 import com.yang.reminder.ui.TaskSheet
 import com.yang.reminder.ui.TaskTab
 import com.yang.reminder.ui.UndoBar
@@ -411,6 +416,7 @@ class MainActivity : ComponentActivity() {
 
 private data class UndoState(val ids: List<Long>, val at: Long)
 
+
 @Composable
 private fun HomeScreen(
     records: List<NotificationRecord>,
@@ -447,6 +453,7 @@ private fun HomeScreen(
     onClearRules: () -> Unit
 ) {
     val context = LocalContext.current
+    // 0 收件箱 / 1 待办 / 2 归档
     var tab by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -456,7 +463,6 @@ private fun HomeScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
 
-    var archiveView by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var undo by remember { mutableStateOf<UndoState?>(null) }
@@ -475,16 +481,23 @@ private fun HomeScreen(
     }
 
     val nextTask = remember(tasks) { tasks.minByOrNull { it.dueAt } }
-    val showArchive = archiveView && query.isBlank()
+    val showArchive = tab == 2 && query.isBlank()
     val visible = if (showArchive) archived else records
     val inboxGroups = remember(records) { DuplicateGrouper.group(records) }
     val groups = remember(visible) { DuplicateGrouper.group(visible) }
-    val duplicatedRows = inboxGroups.size.let { records.size - it }
+    val duplicatedRows = records.size - inboxGroups.size
     val promoCount = records.count { it.category == NotifCategory.PROMO.name }
 
     fun exitManage() {
         managing = false
         selectedIds = emptySet()
+    }
+
+    fun switchTab(target: Int) {
+        tab = target
+        exitManage()
+        filter = null
+        if (target != 0) onQueryChange("")
     }
 
     fun deleteSelected() {
@@ -511,6 +524,39 @@ private fun HomeScreen(
         exitManage()
     }
 
+    val title = when (tab) {
+        1 -> "待办"
+        2 -> "归档"
+        else -> "Reminder"
+    }
+    val subtitle = when (tab) {
+        1 -> "${tasks.size} 项进行中 · ${doneTasks.size} 项今天完成"
+        2 -> "${archivedCount} 条已归档"
+        else -> buildString {
+            append("收件箱 · ${inboxGroups.size} 条通知 · ${tasks.size} 项待办")
+            if (duplicatedRows > 0) append(" · $duplicatedRows 条重复")
+        }
+    }
+
+    // 一次性的清理动作全部退到「⋯」里，标题右侧只留「管理」和菜单
+    val menu = buildList {
+        add(HeaderAction("来源 · ${sources.size} 个应用") { showSources = true })
+        add(HeaderAction("设置") { showSettings = true })
+        if (tab == 0 && !showArchive) {
+            if (duplicatedRows > 0) {
+                add(
+                    HeaderAction("清理重复 $duplicatedRows") {
+                        val ids = DuplicateGrouper.redundantIds(inboxGroups)
+                        if (ids.isNotEmpty()) onDeleteRecords(ids, null)
+                    }
+                )
+            }
+            if (promoCount > 0) {
+                add(HeaderAction("清除 $promoCount 条推送") { onClearPromotions() })
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -521,49 +567,26 @@ private fun HomeScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            Header(
-                notificationCount = inboxGroups.size,
-                taskCount = tasks.size,
-                promoCount = if (tab == 0 && !showArchive) promoCount else 0,
-                duplicateCount = if (tab == 0 && !showArchive) duplicatedRows else 0,
-                onClear = onClearPromotions,
-                onClearDuplicates = {
-                    val ids = DuplicateGrouper.redundantIds(inboxGroups)
-                    if (ids.isNotEmpty()) onDeleteRecords(ids, null)
-                },
-                managing = managing
-            )
-            TabBar(
-                selected = tab,
-                notificationCount = inboxGroups.size,
-                taskCount = tasks.size,
-                onSelect = {
-                    tab = it
-                    exitManage()
-                    // 切 tab 时把搜索与归档这两个临时视图都重置
-                    archiveView = false
-                    if (it != 0) onQueryChange("")
-                },
-                onSources = { showSources = true },
-                onSettings = { showSettings = true },
+            ScreenHeader(
+                title = title,
+                subtitle = subtitle,
                 managing = managing,
                 selectedCount = selectedIds.size,
                 allSelected = groups.isNotEmpty() && selectedIds.size >= groups.size,
+                canManage = tab != 1 && groups.isNotEmpty(),
                 onManage = { managing = true },
-                onCancelManage = { exitManage() },
                 onToggleAll = {
                     selectedIds =
                         if (selectedIds.size >= groups.size) emptySet()
                         else groups.map { it.latest.id }.toSet()
-                }
+                },
+                onDone = { exitManage() },
+                overflow = if (managing) emptyList() else menu
             )
-            if (tab == 0) {
-                SearchRow(
+            if (tab != 1) {
+                SearchField(
                     query = query,
-                    onQueryChange = { q ->
-                        if (q.isNotBlank()) archiveView = false
-                        onQueryChange(q)
-                    },
+                    onQueryChange = onQueryChange,
                     enabled = !managing
                 )
             }
@@ -584,22 +607,21 @@ private fun HomeScreen(
                         onAction = onExactAlarmClick
                     )
                 }
-                if (tab == 0) {
-                    InboxTab(
+                when (tab) {
+                    1 -> TaskTab(
+                        tasks = tasks,
+                        done = doneTasks,
+                        now = now,
+                        onTaskDone = onTaskDone,
+                        onTaskUndo = onTaskUndo,
+                        onTaskClick = { editingTask = it }
+                    )
+
+                    else -> InboxTab(
                         records = visible,
-                        inboxCount = inboxGroups.size,
-                        archivedCount = archivedCount,
-                        archiveView = showArchive,
                         filter = filter,
-                        onFilter = { f ->
-                            filter = f
-                            // 在归档视图里点「收件箱」这个胶囊就是回收件箱
-                            if (f == null) archiveView = false
-                        },
-                        onArchiveView = {
-                            archiveView = it
-                            filter = null
-                        },
+                        onFilter = { filter = it },
+                        showArchive = showArchive,
                         nextTask = nextTask,
                         now = now,
                         listenerEnabled = listenerEnabled,
@@ -617,23 +639,24 @@ private fun HomeScreen(
                         },
                         onTaskClick = { editingTask = it }
                     )
-                } else {
-                    TaskTab(
-                        tasks = tasks,
-                        done = doneTasks,
-                        now = now,
-                        onTaskDone = onTaskDone,
-                        onTaskUndo = onTaskUndo,
-                        onTaskClick = { editingTask = it }
-                    )
                 }
             }
-            if (tab == 0 && managing) {
+            if (managing) {
                 ManageBar(
                     selectedCount = selectedIds.size,
                     archiveLabel = if (showArchive) "移出归档" else "归档",
                     onArchive = { archiveSelected() },
                     onDelete = { deleteSelected() }
+                )
+            } else {
+                BottomTabBar(
+                    selected = tab,
+                    tabs = listOf(
+                        TabSpec("收件箱", Glyph.Inbox, inboxGroups.size),
+                        TabSpec("待办", Glyph.Checklist, tasks.size),
+                        TabSpec("归档", Glyph.Archive, archivedCount)
+                    ),
+                    onSelect = { switchTab(it) }
                 )
             }
         }
@@ -650,6 +673,7 @@ private fun HomeScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
+                    .padding(bottom = 58.dp)
             )
         }
     }

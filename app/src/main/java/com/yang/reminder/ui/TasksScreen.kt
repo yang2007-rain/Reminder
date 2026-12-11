@@ -1,6 +1,9 @@
 package com.yang.reminder.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,29 +11,38 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yang.reminder.data.TaskEntity
 import com.yang.reminder.time.DeadlineText
+import com.yang.reminder.ui.theme.LocalTones
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** 待办：进行中的时间轴 + 今天已完成（可撤销） */
+private const val DAY = 86_400_000L
+
+/**
+ * 待办：按「今天 / 明天 / 更晚 / 今天完成」分组，
+ * 每组一张卡。完成项不再用正文色，划线 + 灰字，一眼能跳过。
+ */
 @Composable
 fun TaskTab(
     tasks: List<TaskEntity>,
@@ -44,44 +56,43 @@ fun TaskTab(
         EmptyState("暂时没有待办。通知里出现「截止 / 到期 / 提交」这类时间点时，会自动变到这里。")
         return
     }
+
+    val today = remember(now) { startOfToday(now) }
+    val buckets = remember(tasks, today) {
+        listOf(
+            "今天" to tasks.filter { it.dueAt < today + DAY },
+            "明天" to tasks.filter { it.dueAt >= today + DAY && it.dueAt < today + 2 * DAY },
+            "更晚" to tasks.filter { it.dueAt >= today + 2 * DAY }
+        ).filter { it.second.isNotEmpty() }
+    }
+
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        items(items = tasks, key = { it.id }) { task ->
-            TaskRow(
-                task = task,
-                now = now,
-                onDone = onTaskDone,
-                onClick = { onTaskClick(task) },
-                modifier = Modifier.animateItem()
-            )
+        buckets.forEach { (label, list) ->
+            item(key = "h_$label") { SectionHeader(label, list.size) }
+            itemsIndexed(items = list, key = { _, task -> task.id }) { index, task ->
+                TaskRow(
+                    task = task,
+                    now = now,
+                    index = index,
+                    size = list.size,
+                    onDone = { onTaskDone(task) },
+                    onClick = { onTaskClick(task) },
+                    modifier = Modifier.animateItem()
+                )
+            }
         }
         if (done.isNotEmpty()) {
-            item(key = "done_label") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "今天完成",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        done.size.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            items(items = done, key = { "done_${it.id}" }) { task ->
-                DoneRow(task = task, onUndo = { onTaskUndo(task) })
+            item(key = "h_done") { SectionHeader("今天完成", done.size) }
+            itemsIndexed(items = done, key = { _, task -> "done_${task.id}" }) { index, task ->
+                DoneRow(
+                    task = task,
+                    index = index,
+                    size = done.size,
+                    onUndo = { onTaskUndo(task) }
+                )
             }
         }
     }
@@ -91,109 +102,159 @@ fun TaskTab(
 private fun TaskRow(
     task: TaskEntity,
     now: Long,
-    onDone: (TaskEntity) -> Unit,
+    index: Int,
+    size: Int,
+    onDone: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tones = LocalTones.current
     val overdue = task.dueAt <= now
     val soon = !overdue && task.dueAt - now <= 2 * 60 * 60 * 1000L
-    val accent = if (overdue || soon) MaterialTheme.colorScheme.error
-    else MaterialTheme.colorScheme.onBackground
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
-    val countdown = remember(task.dueAt, now) { DeadlineText.countdown(task.dueAt, now) }
-    val dueText = remember(task.dueAt) {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(task.dueAt))
+    val urgent = overdue || soon
+    val countdown = remember(task.dueAt, now) {
+        val raw = DeadlineText.countdown(task.dueAt, now)
+        if (raw.startsWith("剩")) "还$raw" else raw
     }
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind {
-                val x = 24.dp.toPx()
-                drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                drawCircle(accent, 3.dp.toPx(), Offset(x, 20.dp.toPx()))
-            }
-            .clickable(onClick = onClick)
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
+            .padding(horizontal = 16.dp)
+            .clip(groupShape(index, size))
+            .background(tones.card)
     ) {
-        Spacer(Modifier.width(26.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(countdown, style = MaterialTheme.typography.labelLarge, color = accent)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "完成",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (index > 0) {
+            RowDivider(startIndent = 16.dp)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(end = 16.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDone),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
                     modifier = Modifier
-                        .clickable { onDone(task) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .background(tones.fill)
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            Text(task.title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(5.dp))
-            Text(
-                buildString {
-                    append("截止 ")
-                    append(dueText)
-                    task.deadlineText?.takeIf { it.isNotBlank() }?.let { append(" · 识别自「$it」") }
-                    append(" · 提前 ${task.leadMinutes} 分钟")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (task.detail.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.width(2.dp))
+            Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(
-                    task.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    task.title,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        countdown,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (urgent) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val source = task.sourceAppName
+                    if (!source.isNullOrBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("·", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            source,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DoneRow(task: TaskEntity, onUndo: () -> Unit) {
+private fun DoneRow(task: TaskEntity, index: Int, size: Int, onUndo: () -> Unit) {
+    val tones = LocalTones.current
     val doneText = remember(task.doneAt) {
         task.doneAt?.let {
-            "完成于 " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))
+            "今天 " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) + " 完成"
         } ?: "已完成"
     }
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp)
+            .clip(groupShape(index, size))
+            .background(tones.card)
     ) {
-        Spacer(Modifier.width(26.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                task.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = TextDecoration.LineThrough
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                doneText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (index > 0) {
+            RowDivider(startIndent = 16.dp)
         }
-        Text(
-            "撤销",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+        Row(
             modifier = Modifier
-                .clickable(onClick = onUndo)
-                .padding(horizontal = 6.dp, vertical = 6.dp)
-        )
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(tones.fill),
+                contentAlignment = Alignment.Center
+            ) {
+                GlyphIcon(Glyph.Check, MaterialTheme.colorScheme.onSurfaceVariant, 13.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    task.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = TextDecoration.LineThrough
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    doneText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onUndo)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("撤销", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
+            }
+        }
     }
+}
+
+private fun startOfToday(now: Long): Long {
+    val calendar = Calendar.getInstance()
+    calendar.timeInMillis = now
+    calendar.set(Calendar.HOUR_OF_DAY, 0)
+    calendar.set(Calendar.MINUTE, 0)
+    calendar.set(Calendar.SECOND, 0)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return calendar.timeInMillis
 }

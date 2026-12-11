@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -24,8 +26,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.yang.reminder.data.Prefs
+import com.yang.reminder.ui.theme.LocalTones
 
 /** 设置面板：提前量、日报、导出、渠道、规则重置 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -93,11 +97,20 @@ fun SettingsSheet(
             Caption("一条通知列出当天要到期的几件事，只在有内容时才发。")
 
             Spacer(Modifier.height(22.dp))
-            Hairline()
-            ActionRow("预览提醒样式", "立刻发一条带「完成 / 10 分钟后 / 1 小时后」的提醒", onPreviewReminder)
-            ActionRow("通知渠道设置", "决定这条通道是否响铃 / 震动", onOpenChannels)
-            ActionRow("导出 JSON", "把通知台账和待办存成一份文件", onExport)
-            ActionRow("清空学到的分类规则", "回到纯关键词判断", onClearRules)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(LocalTones.current.fill)
+            ) {
+                ActionRow("预览提醒样式", "立刻发一条带「完成 / 10 分钟后 / 1 小时后」的提醒", onPreviewReminder)
+                RowDivider(startIndent = 16.dp)
+                ActionRow("通知渠道设置", "决定这条通道是否响铃 / 震动", onOpenChannels)
+                RowDivider(startIndent = 16.dp)
+                ActionRow("导出 JSON", "把通知台账和待办存成一份文件", onExport)
+                RowDivider(startIndent = 16.dp)
+                ActionRow("清空学到的分类规则", "回到纯关键词判断", onClearRules)
+            }
 
             Spacer(Modifier.height(18.dp))
             Caption(
@@ -161,8 +174,9 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -174,11 +188,7 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(
-            "›",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Spacer(Modifier.width(10.dp))
+        GlyphIcon(Glyph.Chevron, MaterialTheme.colorScheme.onSurfaceVariant, 16.dp)
     }
-    Hairline()
 }
