@@ -6,11 +6,17 @@
 
 ## 下载安装
 
-- 直接下载已编译的安装包：[Reminder-0.4.0.apk](https://github.com/yang2007-rain/Reminder/releases/download/v0.4.0/Reminder-0.4.0.apk)（已用固定密钥签名）
+- 直接下载已编译的安装包：[Reminder-0.4.1.apk](https://github.com/yang2007-rain/Reminder/releases/download/v0.4.1/Reminder-0.4.1.apk)（已用固定密钥签名）
 - 全部版本：[Releases](https://github.com/yang2007-rain/Reminder/releases)
 - 自己编译：`git clone https://github.com/yang2007-rain/Reminder.git`
 
 安装时系统会提示「未知来源应用」，允许后即可安装。首次打开需要在系统设置里授予「通知使用权」，否则收集不到任何通知。
+
+## 0.4.1 更新
+
+- **待办突出内容而不是来源**：主页焦点块、待办页与已完成行改用本地摘要——剥离渠道标签和「尊敬的客户」类客套前缀，来源型短标题让位正文，优先选带时间点的句子；来源应用退到元信息行。
+- **多条焦点待办可滑动**：主页焦点块改为满宽横向分页，按截止时间排序（逾期最前），底部圆点指示位置。
+- **跳转回来源 App**：通知详情新增「在 XX 中打开」。补 `<queries>` 解决 Android 11+ 包不可见；Android 14+ 不再调用会被系统后台启动加固拦截的外部 PendingIntent，改走启动 Intent；无入口时兜底进入应用信息页。
 
 ## 0.4.0 更新
 
