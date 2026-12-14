@@ -50,6 +50,7 @@ import com.yang.reminder.data.SourceConfig
 import com.yang.reminder.data.TaskEntity
 import com.yang.reminder.reminder.ReminderScheduler
 import com.yang.reminder.service.NotificationCaptureService
+import com.yang.reminder.service.OpenResult
 import com.yang.reminder.ui.BottomTabBar
 import com.yang.reminder.ui.Glyph
 import com.yang.reminder.ui.HeaderAction
@@ -480,7 +481,8 @@ private fun HomeScreen(
         }
     }
 
-    val nextTask = remember(tasks) { tasks.minByOrNull { it.dueAt } }
+    // 主页焦点块：按截止时间从近到远，逾期自然排最前；最多 6 条，其余去待办页看
+    val focusTasks = remember(tasks) { tasks.sortedBy { it.dueAt }.take(6) }
     val showArchive = tab == 2 && query.isBlank()
     val visible = if (showArchive) archived else records
     val inboxGroups = remember(records) { DuplicateGrouper.group(records) }
@@ -622,7 +624,7 @@ private fun HomeScreen(
                         filter = filter,
                         onFilter = { filter = it },
                         showArchive = showArchive,
-                        nextTask = nextTask,
+                        focusTasks = focusTasks,
                         now = now,
                         listenerEnabled = listenerEnabled,
                         searching = query.isNotBlank(),
@@ -702,6 +704,35 @@ private fun HomeScreen(
                 onArchiveRecords(listOf(record.id) + editingDuplicateIds, archive)
                 editingRecord = null
                 editingDuplicateIds = emptyList()
+            },
+            onOpenApp = {
+                val result = NotificationCaptureService.openSource(
+                    context = context,
+                    sbnKey = record.sbnKey,
+                    pkg = record.packageName,
+                    appName = record.appName
+                )
+                if (result == OpenResult.OPENED) {
+                    editingRecord = null
+                    editingDuplicateIds = emptyList()
+                } else {
+                    // 兜底：直接把这个应用的信息页打开，用户在那里点「打开」一样能进去
+                    val info = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${record.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val ok = runCatching { context.startActivity(info) }.isSuccess
+                    Toast.makeText(
+                        context,
+                        if (ok) "已打开 ${record.appName} 的应用信息，点「打开」即可"
+                        else "打不开 ${record.appName}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (ok) {
+                        editingRecord = null
+                        editingDuplicateIds = emptyList()
+                    }
+                }
             }
         )
     }

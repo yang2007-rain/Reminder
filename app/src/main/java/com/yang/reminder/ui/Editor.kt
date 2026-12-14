@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -206,7 +207,8 @@ fun RecordSheet(
     onDismiss: () -> Unit,
     onSave: (NotificationRecord) -> Unit,
     onDelete: (List<Long>) -> Unit,
-    onArchiveToggle: (Boolean) -> Unit = {}
+    onArchiveToggle: (Boolean) -> Unit = {},
+    onOpenApp: (() -> Unit)? = null
 ) {
     val foldedCount = duplicateIds.size + 1
     var title by remember(record.id) { mutableStateOf(record.title) }
@@ -250,6 +252,35 @@ fun RecordSheet(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(18.dp))
+
+            // 跳转：带着原通知的 PendingIntent 回去，落在用户点通知时本来会去的那个页面
+            if (onOpenApp != null) {
+                val tones = LocalTones.current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.onBackground)
+                        .clickable(onClick = onOpenApp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIcon(pkg = record.packageName, fallback = record.appName, size = 22.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "在 ${record.appName} 中打开",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = tones.card,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    GlyphIcon(Glyph.Chevron, tones.card, 16.dp)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
 
             FieldLabel("标题")
             MinimalField(value = title, onValueChange = { title = it }, singleLine = true)

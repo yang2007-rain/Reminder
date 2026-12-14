@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yang.reminder.data.TaskEntity
+import com.yang.reminder.text.TaskSummary
 import com.yang.reminder.time.DeadlineText
 import com.yang.reminder.ui.theme.LocalTones
 import java.text.SimpleDateFormat
@@ -152,7 +153,9 @@ private fun TaskRow(
             Spacer(Modifier.width(2.dp))
             Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(
-                    task.title,
+                    remember(task.title, task.detail, task.sourceAppName) {
+                        TaskSummary.headline(task.title, task.detail, task.sourceAppName)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -221,7 +224,9 @@ private fun DoneRow(task: TaskEntity, index: Int, size: Int, onUndo: () -> Unit)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    task.title,
+                    remember(task.title, task.detail, task.sourceAppName) {
+                        TaskSummary.headline(task.title, task.detail, task.sourceAppName)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

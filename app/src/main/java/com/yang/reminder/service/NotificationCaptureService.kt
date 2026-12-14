@@ -2,7 +2,9 @@ package com.yang.reminder.service
 
 import android.app.Notification
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -213,5 +215,70 @@ class NotificationCaptureService : NotificationListenerService() {
             ) ?: return false
             return flat.split(':').any { it.contains(context.packageName, ignoreCase = true) }
         }
+
+        /**
+         * 打开来源 App。
+         *
+         * 平台差异（已在 Android 16 上验证）：
+         * - Android 13 及以下：通知还活着时可以直接 send() 它的 contentIntent，落点就是会话页；
+         * - Android 14 起（BAL 后台启动加固）：别人的 PendingIntent 默认不允许替它拉起 Activity，
+         *   系统日志是 "Background activity launch blocked ... BAL_BLOCK"，send() 不抛异常但也不跳转。
+         *   这时只能打开应用本身——我们正在前台，startActivity 不受这条限制。
+         */
+        fun openSource(context: Context, sbnKey: String?, pkg: String, appName: String? = null): OpenResult {
+            // 1) 老系统上才值得试 contentIntent：新系统会静默丢掉，反而让用户以为成功了
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                current?.let { service ->
+                    val alive = runCatching {
+                        val list = service.activeNotifications.orEmpty()
+                        list.firstOrNull { it.key == sbnKey }
+                            ?: list.filter { it.packageName == pkg }
+                                .takeIf { it.size == 1 }?.firstOrNull()
+                    }.getOrNull()
+                    val pending = alive?.notification?.contentIntent
+                    if (pending != null) {
+                        val sent = runCatching { pending.send() }
+                        sent.exceptionOrNull()?.let { Log.w(TAG, "contentIntent send failed: $pkg", it) }
+                        if (sent.isSuccess) {
+                            Log.d(TAG, "openSource ok via contentIntent: $pkg")
+                            return OpenResult.OPENED
+                        }
+                    }
+                }
+            }
+
+            val pm = context.packageManager
+            // 2) 常规启动入口（Android 11+ 必须有 <queries> 才看得到别的应用）
+            val launch = pm.getLaunchIntentForPackage(pkg) ?: launcherIntentOf(pm, pkg)
+            if (launch == null) {
+                Log.w(TAG, "openSource failed: no launcher entry for $pkg (${appName ?: ""})")
+                return OpenResult.NO_ENTRY
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            val started = runCatching { context.startActivity(launch) }
+            started.exceptionOrNull()?.let { Log.w(TAG, "openSource startActivity failed: $pkg", it) }
+            if (started.isSuccess) {
+                Log.d(TAG, "openSource ok via launch intent: $pkg ${launch.component?.flattenToShortString()}")
+                return OpenResult.OPENED
+            }
+            return OpenResult.NO_ENTRY
+        }
+
+        /** 直接按包名查 LAUNCHER Activity，用于 getLaunchIntentForPackage 返回空的怪包 */
+        private fun launcherIntentOf(pm: PackageManager, pkg: String): Intent? {
+            val probe = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(pkg)
+            val best = runCatching { pm.queryIntentActivities(probe, 0) }
+                .getOrNull()?.firstOrNull() ?: return null
+            return Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(
+                    android.content.ComponentName(best.activityInfo.packageName, best.activityInfo.name)
+                )
+        }
     }
 }
+
+/** 跳转来源应用的结果 */
+enum class OpenResult { OPENED, NO_ENTRY }

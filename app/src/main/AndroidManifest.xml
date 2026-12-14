@@ -6,6 +6,18 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+        Android 11 起，应用默认看不到别的应用。这里声明「所有带桌面入口的应用」可见，
+        否则 getLaunchIntentForPackage() 对 QQ / 微信这类应用一律返回 null，
+        「在 XX 中打开」就只能一直提示找不到入口。
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ReminderApp"
         android:allowBackup="true"

@@ -20,16 +20,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,7 @@ import com.yang.reminder.data.DuplicateGrouper
 import com.yang.reminder.data.NotificationGroup
 import com.yang.reminder.data.NotificationRecord
 import com.yang.reminder.data.TaskEntity
+import com.yang.reminder.text.TaskSummary
 import com.yang.reminder.ui.theme.LocalTones
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -56,7 +62,7 @@ fun InboxTab(
     filter: String?,
     onFilter: (String?) -> Unit,
     showArchive: Boolean,
-    nextTask: TaskEntity?,
+    focusTasks: List<TaskEntity>,
     now: Long,
     listenerEnabled: Boolean,
     searching: Boolean,
@@ -113,13 +119,13 @@ fun InboxTab(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        if (nextTask != null && filter == null && !showArchive && !managing) {
+        if (focusTasks.isNotEmpty() && filter == null && !showArchive && !managing) {
             item(key = "focus") {
-                FocusBlock(
-                    task = nextTask,
+                FocusCarousel(
+                    tasks = focusTasks,
                     now = now,
-                    modifier = Modifier.animateItem(),
-                    onClick = { onTaskClick(nextTask) }
+                    onTaskClick = onTaskClick,
+                    modifier = Modifier.animateItem()
                 )
             }
         }
@@ -156,9 +162,77 @@ fun InboxTab(
     }
 }
 
-/** 账本式倒计时：一行里「还剩 2 小时 14 分」，数字大、单位小，下面一条会缩短的走时线 */
+/**
+ * 主页最醒目的那块。多条待办时横向分页，一次一屏，底部一排小指示点。
+ *
+ * 不做「露出下一张边缘」的卡片栈：大数字是这一屏唯一的视觉锚点，
+ * 一旦被缩窄就散了，所以每页都满宽。
+ */
 @Composable
-private fun FocusBlock(
+private fun FocusCarousel(
+    tasks: List<TaskEntity>,
+    now: Long,
+    onTaskClick: (TaskEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pagerState = rememberPagerState(pageCount = { tasks.size })
+
+    // 待办被完成 / 删除后页码可能越界，拉回最后一页
+    LaunchedEffect(tasks.size) {
+        if (pagerState.currentPage > tasks.lastIndex && tasks.isNotEmpty()) {
+            pagerState.scrollToPage(tasks.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = 16.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) { page ->
+            val task = tasks[page]
+            FocusCard(task = task, now = now, onClick = { onTaskClick(task) })
+        }
+        if (tasks.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp)
+                    .semantics {
+                        contentDescription = "共 ${tasks.size} 条待办，当前第 ${pagerState.currentPage + 1} 条，左右滑动切换"
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(tasks.size) { index ->
+                    val active = index == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(5.dp)
+                            .width(if (active) 16.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (active) MaterialTheme.colorScheme.onBackground
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 账本式倒计时：一行里「还剩 2 小时 14 分」，数字大、单位小，
+ * 下面一条会随进度缩短的走时线；再下面才是「要做的事」，来源退到最后一行。
+ */
+@Composable
+private fun FocusCard(
     task: TaskEntity,
     now: Long,
     modifier: Modifier = Modifier,
@@ -186,12 +260,16 @@ private fun FocusBlock(
         val span = task.dueAt - task.createdAt
         if (span <= 0L) 1f else ((now - task.createdAt).toFloat() / span.toFloat()).coerceIn(0.04f, 1f)
     }
+    // 主角是「要做的事」，不是发通知的那个 App
+    val headline = remember(task.title, task.detail, task.sourceAppName) {
+        TaskSummary.headline(task.title, task.detail, task.sourceAppName)
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp)
+            .padding(start = 20.dp, end = 20.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Text(
@@ -244,15 +322,24 @@ private fun FocusBlock(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            task.title,
+            headline,
             style = MaterialTheme.typography.titleMedium,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.heightIn(min = 44.dp)
         )
-        if (!task.deadlineText.isNullOrBlank()) {
-            Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(3.dp))
+        val meta = buildString {
+            val source = task.sourceAppName
+            if (!source.isNullOrBlank()) append(source)
+            if (!task.deadlineText.isNullOrBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append("识别自「${task.deadlineText}」")
+            }
+        }
+        if (meta.isNotBlank()) {
             Text(
-                "识别自「${task.deadlineText}」",
+                meta,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

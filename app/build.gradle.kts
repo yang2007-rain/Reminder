@@ -25,8 +25,8 @@ android {
         applicationId = "com.yang.reminder"
         minSdk = 26
         targetSdk = sdkLevel
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
